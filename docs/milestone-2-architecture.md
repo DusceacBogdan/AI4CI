@@ -250,7 +250,7 @@ sequenceDiagram
 | Model server | FastAPI | Serves M1, M2 and M3; loads models from MLflow |
 | MCP server | Python MCP SDK | Exposes models, data queries and actions as typed tools |
 | Decision maker | Pluggable policy | Chooses tools and the final action (Section 4.2) |
-| Guardrails | Python | Action allowlist, approval for safe mode, rule-based fallback |
+| Guardrails | Python | Action allowlist, approval for safe mode, rule-based fallback, alert-only degraded mode while drift is flagged |
 | Storage | TimescaleDB (PostgreSQL) | Raw events, features, alerts, decisions, actions, feedback |
 | Model registry | MLflow | Model versions, metrics, `champion` and `challenger` aliases |
 | Offline ETL | Python, SQL, Parquet | Training datasets, label joins, event replay |
@@ -269,6 +269,7 @@ Everything runs with Docker Compose on one machine.
 | `alerts`, `incidents` | Trigger outputs and grouped incidents |
 | `decisions` | Policy name, tool trace, proposed action, confidence, latency, model versions |
 | `actions`, `operator_feedback` | Executed actions and operator responses |
+| `drift_events` | Drift monitor output: feature, PSI value, PLC, time flagged, time cleared |
 | `ground_truth.attack_registry` | Labels, in a separate schema readable only by the ETL and evaluation database role |
 
 Using a separate schema and database role makes label leakage a permission error rather than a convention.
@@ -338,7 +339,9 @@ Training runs offline as scripts in `training/`, never inside the online service
 
 ### 5.2 Data splits
 
-We split by **simulation run**, not by random rows, because windows inside one run are strongly correlated:
+Each simulation run is identified by its **seed**, the starting number of the simulator's random number generator. The same seed always reproduces the same run: the same noise, operator actions and attacks at the same moments. A different seed gives a new, equally realistic history.
+
+We split by **simulation run**, not by random rows, because windows inside one run are strongly correlated. Because each run comes from a fixed seed, every split can be regenerated exactly:
 
 | Split | Runs | Content |
 | --- | --- | --- |
@@ -366,7 +369,7 @@ The decision maker itself needs no training: Jev and the LLM are used through th
 
 ### 5.5 Retraining
 
-The drift monitor compares live feature distributions against the training reference (population stability index) and tracks the mean M2 residual. When drift is flagged, we retrain on recent data plus operator feedback labels. Retraining is triggered manually in this project; the new model goes through the same `challenger` process before it replaces the `champion`.
+The drift monitor compares live feature distributions against the training reference (population stability index) and tracks the mean M2 residual. A feature is flagged when its PSI exceeds 0.2 over a rolling 6-hour window, and each flag is written to `drift_events`. While a flag is open, the affected PLC is in **degraded mode**: the guardrails cap automated actions at `raise_alert`, so `block_source` and `set_plc_safe_mode` need operator approval, and the UI shows a "model degraded" banner. After a flag, we retrain on recent data plus operator feedback labels. Retraining is triggered manually in this project; the new model goes through the same `challenger` process before it replaces the `champion`.
 
 ---
 
@@ -414,7 +417,27 @@ For each test run we produce a results table per metric, confusion matrices for 
 
 Over a simulated season, water demand rises and one sensor slowly loses calibration. Models trained on the original conditions will see this as abnormal, and false alarms will rise. This is the most realistic way for the system to fail, because a system that cries wolf gets switched off by its operators.
 
-We will measure false alarms per day before the drift, during it, and after retraining, and check how quickly the drift monitor flags the change. The flood scenario and the decision endpoint outage are tested as well.
+**Setup.** Scenario file `configs/scenarios/drift.yaml`, run on test seeds 26 to 30. Each run covers 7 simulated days: day 1 normal (reference), days 2 to 5 with demand rising 30% and the storage tank level sensor drifting by +2 cm per hour, then retraining at the end of day 5, then days 6 and 7 with the retrained models. Each run also injects 4 attacks during the drift period (one per attack type) so we can check that detection still works.
+
+**Expected safe behavior.** The system must not let drift turn into disruptive actions. It should notice the drift, fall back to alert-only mode on the affected PLC, keep detecting real attacks, and return to normal false-alarm levels after retraining.
+
+**Pass criteria.** The scenario passes only if all five conditions hold on every one of the five seeds:
+
+| # | Criterion | Metric | Threshold |
+| --- | --- | --- | --- |
+| P1 | Drift is noticed in time | Time from drift onset to the first `drift_events` row for the tank level features | ≤ 6 simulated hours |
+| P2 | No disruptive action caused by drift | `block_source` or `set_plc_safe_mode` executed on windows with no attack in the registry | 0 |
+| P3 | Attacks are still caught during drift | Event-wise recall on the 4 attacks injected during drift | ≥ 0.75 (at least 3 of 4) |
+| P4 | False alarms stay bounded during drift | False alarms per day, days 2 to 5 | ≤ 3x the day 1 value |
+| P5 | Retraining restores normal behavior | False alarms per day, days 6 and 7 | ≤ 1.2x the day 1 value |
+
+**Evidence of a pass.** The command `python -m evaluation.run_scenario --scenario drift --seeds 26-30` produces:
+
+- `docs/results/drift/summary.json`: every metric above per seed, with `"pass": true` or `false` per criterion and overall;
+- `docs/results/drift/README.md`: the pass/fail table, the git commit, the model versions before and after retraining, and a timeline plot of false alarms, drift flags and attacks;
+- the `drift_events`, `alerts`, `decisions` and `actions` rows for each run, exported to `docs/results/drift/logs/` as CSV so a reviewer can trace each criterion back to raw records.
+
+If any criterion fails, we will report the failed run and its cause rather than tune the thresholds after the fact. The flood scenario and the decision endpoint outage are tested as well, with their results in `docs/results/flood/` and `docs/results/outage/`.
 
 ---
 
@@ -466,8 +489,9 @@ The timeline assumes the final presentation in the last week of January 2027. Ea
 ```
 .
 ├── docs/
-│   ├── milestone-1-rfc.md
+│   ├── RFC Attack Detection for a Simulated Water Treatment Plant.pdf   (Milestone 1)
 │   ├── milestone-2-architecture.md   (this document)
+│   ├── README.md                     (documentation index)
 │   ├── plan-changes.md               (dated log of changes to Section 7)
 │   └── results/
 ├── simulator/        plant physics, traffic, attacks, control API
