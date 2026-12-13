@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai4ci-water-plant"
+version = "0.1.0"
+description = "Attack detection and response for a simulated water treatment plant"
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.11",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.setuptools.packages.find]
+include = [
+    "common*", "simulator*", "ingestion*", "features*", "models*",
+    "training*", "etl*", "decision*", "ui*", "evaluation*",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

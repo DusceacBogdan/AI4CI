@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Environment
+.env
+
+# Data and model outputs (sample data in data/samples is committed)
+data/*
+!data/samples/
+mlruns/
+mlartifacts/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
