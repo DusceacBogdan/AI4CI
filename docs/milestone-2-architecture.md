@@ -494,6 +494,7 @@ The timeline assumes the final presentation in the last week of January 2027. Ea
 │   ├── README.md                     (documentation index)
 │   ├── plan-changes.md               (dated log of changes to Section 7)
 │   └── results/
+├── common/           event schemas shared by all components
 ├── simulator/        plant physics, traffic, attacks, control API
 ├── ingestion/        validator, window builder
 ├── features/         shared feature code (online and offline)
@@ -504,6 +505,7 @@ The timeline assumes the final presentation in the last week of January 2027. Ea
 ├── ui/               backend API and operator UI
 ├── evaluation/       scenario suite and metrics
 ├── configs/          simulator and scenario YAML files
+├── db/init/          database schema and roles
 ├── tests/
 └── docker-compose.yml
 ```
