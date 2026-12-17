@@ -40,6 +40,13 @@ The database schema is created from `db/init/` the first time the TimescaleDB vo
 
 Online services connect as `app_role`, which cannot read the `ground_truth` schema. Only offline ETL and evaluation use `etl_role`, so labels cannot leak into model inputs.
 
+Run the simulator (settings in `configs/plant.yaml`):
+
+```bash
+python -m simulator --seed 1 --duration 2h --out data/run1    # write telemetry.jsonl and modbus.jsonl
+python -m simulator --seed 1 --duration 2h --redis redis://localhost:6379/0 --speed 60    # publish at 60x real time
+```
+
 ## Repository layout
 
 | Folder | Contents |

@@ -8,7 +8,10 @@ version = "0.1.0"
 description = "Attack detection and response for a simulated water treatment plant"
 requires-python = ">=3.10"
 dependencies = [
+    "numpy>=1.26",
     "pydantic>=2.11",
+    "pyyaml>=6.0",
+    "redis>=5.0",
 ]
 
 [project.optional-dependencies]

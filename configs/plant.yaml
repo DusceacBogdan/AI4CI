@@ -1,0 +1,68 @@
+# Default simulator configuration (Milestone 2, section 2).
+# Run: python -m simulator --config configs/plant.yaml --seed 1 --duration 2h --out data/run1
+# All times are UTC. The PLC register map is defined in simulator/plant.py.
+
+seed: 1
+start: "2026-12-01T08:00:00Z"
+duration: 2h # 90s, 30m, 2h, 1d
+
+plant:
+  tank_area_m2: 50.0
+  tank_height_m: 6.0
+  initial_level_m: 3.2
+  demand_base_lps: 18.0 # daily mean demand
+  demand_daily_amplitude: 0.4 # demand swings +-40% around the mean, peak at 12:00
+  seasonal_multiplier: 1.0 # e.g. 1.2 for summer
+  demand_noise_lps: 1.0 # standard deviation of slow random demand wander
+  chlorine_lag_s: 60.0 # time constant of the chlorine response to dosing
+
+# Safe operating bands per stage: measurement: [low, high].
+# Storage pressure is the distribution pressure.
+safe_bands:
+  dosing: {chlorine_mg_l: [0.2, 1.0], ph: [6.8, 7.6]}
+  storage: {tank_level_m: [1.0, 5.0], pressure_bar: [1.5, 3.0]}
+
+telemetry:
+  noise_std: # Gaussian sensor noise per measurement
+    inflow_lps: 0.3
+    outflow_lps: 0.3
+    tank_level_m: 0.01
+    chlorine_mg_l: 0.01
+    ph: 0.02
+    pressure_bar: 0.02
+  drift: null # e.g. {stage: dosing, measurement: chlorine_mg_l, per_hour: 0.01}
+
+traffic:
+  hmi_poll_s: 2.0
+  hmi_jitter_s: 0.2
+  hmi_exception_rate: 0.001 # share of HMI reads answered "PLC busy" (Modbus exception)
+  operator_writes_per_hour_day: 4.0
+  operator_writes_per_hour_night: 0.5
+  day_hours: [6, 22] # day shift from 06:00 to 22:00
+
+imperfections: # set all three to 0 for clean streams
+  jitter_s: 2.0 # arrival delay drawn from 0 to jitter_s
+  loss: 0.02
+  duplicate: 0.005
+
+# Asset inventory: source IPs on the control network and their roles.
+assets:
+  - {ip: 10.0.1.10, role: hmi, name: HMI-1}
+  - {ip: 10.0.1.20, role: operator_station, name: OPS-1}
+  - {ip: 10.0.1.30, role: engineering_workstation, name: EWS-1}
+
+# Maintenance schedule: recurring windows (HH:MM UTC, quoted) on the listed
+# weekdays (default every day), and the setpoint changes made in each one.
+# The engineering workstation writes only these changes, in order, at random
+# times inside each window.
+maintenance:
+  - start: "08:10"
+    end: "08:25"
+    changes:
+      - {setpoint: dosing_rate_sp, value: 60}
+      - {setpoint: level_stop_sp, value: 410}
+  - start: "20:00"
+    end: "20:30"
+    weekdays: [mon, tue, wed, thu, fri]
+    changes:
+      - {setpoint: dosing_rate_sp, value: 55}
