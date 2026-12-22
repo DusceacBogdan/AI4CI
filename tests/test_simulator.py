@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import time
 from collections import Counter
 from datetime import datetime, timedelta
 from functools import lru_cache
@@ -18,7 +20,7 @@ from common.schemas import (
 from simulator.__main__ import main
 from simulator.config import Config
 from simulator.config import WEEKDAYS
-from simulator.run import TELEMETRY_INTERVAL_S, publish, simulate, to_json
+from simulator.run import TELEMETRY_INTERVAL_S, Simulation, play, simulate, to_json
 from simulator.traffic import Command, engineering_writes, operator_writes
 
 CONFIG = Path(__file__).parents[1] / "configs" / "plant.yaml"
@@ -64,6 +66,23 @@ def test_same_seed_gives_identical_files_and_other_seed_differs(runs):
     for name in ("telemetry.jsonl", "modbus.jsonl"):
         assert (a / name).read_bytes() == (b / name).read_bytes()
         assert (a / name).read_bytes() != (c / name).read_bytes()
+
+
+def test_committed_samples_regenerate(tmp_path):
+    """Equal up to rounding, so that another CPU or numpy version passes too.
+
+    The exact byte check is manual, see data/samples/README.md.
+    """
+    samples = CONFIG.parents[1] / "data" / "samples"
+    out = cli(tmp_path, 1)  # the command in data/samples/README.md
+    for name in ("telemetry.jsonl", "modbus.jsonl"):
+        new, old = ([json.loads(line) for line in (d / name).open()] for d in (out, samples))
+        assert len(new) == len(old)
+        for a, b in zip(new, old):
+            assert a.keys() == b.keys()
+            for key, value in b.items():
+                assert a[key] == (pytest.approx(value, abs=0.002, rel=0) if isinstance(value, float) else value)
+    assert not (out / "attacks.jsonl").exists()
 
 
 def test_every_written_event_validates(runs):
@@ -279,20 +298,33 @@ def test_stopped_flow_reads_exactly_zero():
         assert e.inflow_lps in (None, 0) and e.outflow_lps in (None, 0)
 
 
-def test_publish_sends_both_streams_in_arrival_order():
-    class FakeRedis:
-        def __init__(self):
-            self.entries = []
+class FakeRedis:
+    def __init__(self):
+        self.entries = []
 
-        def xadd(self, stream, fields):
-            self.entries.append((stream, fields))
+    def __enter__(self):
+        return self
 
-    run = simulate(config(duration="5m"))
-    client = FakeRedis()
-    assert publish(run, client, speed=0) == len(run.telemetry) + len(run.modbus)
+    def __exit__(self, *exc):
+        pass
+
+    def ping(self):
+        pass
+
+    def xadd(self, stream, fields):
+        self.entries.append((stream, fields))
+
+
+def test_live_run_sends_the_events_of_the_batch_run_in_arrival_order():
+    cfg = config(duration="5m")
+    run, client = simulate(cfg), FakeRedis()
+    started = time.monotonic()
+    counts = play(Simulation(cfg), client=client, speed=1500)
+    assert time.monotonic() - started >= 0.2  # 300 simulated seconds at 1500x
+    assert counts == {TELEMETRY_STREAM: len(run.telemetry), MODBUS_STREAM: len(run.modbus)}
     expected = sorted(
         [(a, TELEMETRY_STREAM, e) for a, e in run.telemetry] + [(a, MODBUS_STREAM, e) for a, e in run.modbus],
         key=lambda item: item[0],
     )
     assert [(s, f["event"]) for s, f in client.entries] == [(s, to_json(e)) for _, s, e in expected]
-    assert {f["run_id"] for _, f in client.entries} == {"seed-1"}
+    assert {f["run_id"] for _, f in client.entries} == {run.run_id} == {cfg.default_run_id()}

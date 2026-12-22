@@ -14,6 +14,10 @@ All project documents live in [`docs/`](docs/README.md).
 - [Evaluation plan](docs/milestone-2-architecture.md#6-evaluation) and [failure scenario pass criteria](docs/milestone-2-architecture.md#65-main-failure-scenario-drift)
 - [Weekly timeline](docs/milestone-2-architecture.md#7-implementation-plan) and [plan change log](docs/plan-changes.md)
 
+**Results**
+
+- Week 3: [each attack plotted in both streams](docs/results/week-3-attacks.ipynb) (notebook)
+
 ## Quick start
 
 Requirements: Docker with Docker Compose, and Python 3.10 or newer.
@@ -40,12 +44,50 @@ The database schema is created from `db/init/` the first time the TimescaleDB vo
 
 Online services connect as `app_role`, which cannot read the `ground_truth` schema. Only offline ETL and evaluation use `etl_role`, so labels cannot leak into model inputs.
 
-Run the simulator (settings in `configs/plant.yaml`):
+### Simulator
+
+Settings are in `configs/plant.yaml`. The same seed and settings always give the same run, including the attacks. The run id is `seed-<n>-` plus a short hash of the settings, for example `seed-1-3fa9c2`; `--run-id` sets another one.
 
 ```bash
 python -m simulator --seed 1 --duration 2h --out data/run1    # write telemetry.jsonl and modbus.jsonl
 python -m simulator --seed 1 --duration 2h --redis redis://localhost:6379/0 --speed 60    # publish at 60x real time
 ```
+
+**Attacks.** A scenario file is a small YAML file merged over the config. `configs/scenarios/attacks.yaml` injects one attack of each type into one day, at moments drawn from the seed.
+
+```bash
+python -m simulator --scenario configs/scenarios/attacks.yaml --seed 1 --out data/attacks1
+```
+
+Attacks on the process start at a moment when they have an effect (water is flowing) and no normal write disturbs them. To choose the time or a parameter yourself, set it in the scenario, for example `{type: sensor_spoofing, start: 2h, duration: 20m, target: PLC-3}`. A given start is taken as it is. If given starts are close together, set the durations too, because a duration that is left out is drawn from the seed.
+
+| Attack | What happens | Default length |
+| --- | --- | --- |
+| `reconnaissance` | An unknown host reads registers 40001 to 40050 of one PLC, 10 per second | 30 to 90 s |
+| `malicious_setpoint` | The operator station sets the chlorine dosing rate to 75 to 200 g/h, then restores it. About half of these attacks push chlorine above the safe 1.0 mg/L | 15 to 25 min |
+| `sensor_spoofing` | A normal-looking setpoint write moves the chlorine (PLC-2, default) or the pressure (PLC-3) while the sensors show the 5 minutes before it again | 15 to 20 min |
+| `command_flood` | An unknown host rewrites registers with their current values at 50x the normal command rate | 30 to 90 s |
+
+**Labels.** With `--out`, a run with attacks also writes `attacks.jsonl`. With `--registry`, labels go to the table `ground_truth.attack_registry`, and running the same run id again replaces them. Labels never appear in the event streams. All labels are written before the run starts, so after an interrupted run some can lie later than its last event. Both `start_ts` and `end_ts` belong to the attack: a malicious setpoint is restored exactly at `end_ts`. The database settings come from the environment:
+
+```bash
+set -a; source .env; set +a
+python -m simulator --scenario configs/scenarios/attacks.yaml --seed 1 --out data/attacks1 --registry
+```
+
+**Control API.** With `--redis`, `--control-port` lets other programs act on the plant during the run. It listens on 127.0.0.1 only and stops with the run. Actions apply from the next simulated second. The API never shows true plant values or attack information.
+
+```bash
+python -m simulator --redis redis://localhost:6379/0 --speed 10 --control-port 8010
+
+curl localhost:8010/state
+curl -X POST localhost:8010/actions/block_source -H 'Content-Type: application/json' -d '{"src_ip": "10.0.1.99"}'
+curl -X DELETE localhost:8010/actions/block_source/10.0.1.99
+curl -X POST localhost:8010/actions/set_plc_safe_mode -H 'Content-Type: application/json' -d '{"plc_id": "PLC-2"}'
+curl -X DELETE localhost:8010/actions/set_plc_safe_mode/PLC-2
+```
+
+`block_source` drops commands from an address before they reach a PLC. `set_plc_safe_mode` puts a PLC's setpoints at safe values and rejects writes; water output falls to 70% of demand while it is on. Blocking a source does not undo what it already wrote.
 
 ## Repository layout
 

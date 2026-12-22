@@ -1,8 +1,8 @@
 """Normal Modbus traffic (Milestone 2, section 2.3).
 
 Each source turns into a list of Commands. The run loop applies them to the
-plant in time order, so writes change the physics. Attacks (week 3) can add
-their own Commands to the same list.
+plant in time order, so writes change the physics. Attacks
+(simulator/attacks.py) add their own Commands.
 """
 
 from __future__ import annotations

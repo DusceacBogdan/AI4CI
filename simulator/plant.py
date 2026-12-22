@@ -76,6 +76,7 @@ class Plant:
     def __init__(self, params):
         self.p = params
         self.setpoints = {r.name: r.default for r in REGISTERS}
+        self.safe_mode: set[str] = set()  # PLCs whose setpoints are frozen
         self.level = params.initial_level_m
         self.intake_on = params.initial_level_m <= self.setpoints["level_start_sp"] / 100
         # Start chlorine at its steady state for the default setpoints.
@@ -83,15 +84,23 @@ class Plant:
         self.update(0.0)
 
     def handle(self, plc: str, function_code: FunctionCode, register: int, value: Optional[int]) -> ModbusStatus:
-        """Apply one Modbus request. Unknown registers and out-of-range writes have no effect."""
+        """Apply one Modbus request.
+
+        Unknown registers, out-of-range writes and writes to a PLC in safe mode have no effect.
+        """
         reg = BY_ADDRESS.get((plc, register))
         if reg is None:
             return ModbusStatus.EXCEPTION
         if function_code.is_write:
-            if value is None or not reg.lo <= value <= reg.hi:
+            if plc in self.safe_mode or value is None or not reg.lo <= value <= reg.hi:
                 return ModbusStatus.EXCEPTION
             self.setpoints[reg.name] = value
         return ModbusStatus.OK
+
+    def enter_safe_mode(self, plc: str) -> None:
+        """Put the PLC's setpoints at their safe values (the register defaults) and freeze them."""
+        self.setpoints.update({r.name: r.default for r in REGISTERS if r.plc == plc})
+        self.safe_mode.add(plc)
 
     def update(self, demand_lps: float) -> None:
         """PLC logic: pump states and flows from the current level and setpoints."""
@@ -108,7 +117,8 @@ class Plant:
         self.inflow = s["intake_flow_sp"] / 10 if self.intake_on else 0.0
         self.dosing_on = s["dosing_pump_mode"] == 1 and self.inflow > 0
         self.outflow_on = s["outflow_pump_mode"] == 1 and self.level > MIN_PUMP_LEVEL_M
-        self.outflow = demand_lps if self.outflow_on else 0.0
+        share = self.p.safe_mode_output if self.safe_mode else 1.0  # safe mode cuts water output
+        self.outflow = demand_lps * share if self.outflow_on else 0.0
 
     def advance(self, dt: float) -> None:
         """Integrate tank level (mass balance) and chlorine (first-order lag)."""

@@ -15,6 +15,7 @@ plant:
   seasonal_multiplier: 1.0 # e.g. 1.2 for summer
   demand_noise_lps: 1.0 # standard deviation of slow random demand wander
   chlorine_lag_s: 60.0 # time constant of the chlorine response to dosing
+  safe_mode_output: 0.7 # share of demand pumped out while any PLC is in safe mode
 
 # Safe operating bands per stage: measurement: [low, high].
 # Storage pressure is the distribution pressure.
@@ -66,3 +67,6 @@ maintenance:
     weekdays: [mon, tue, wed, thu, fri]
     changes:
       - {setpoint: dosing_rate_sp, value: 55}
+
+# Attacks to inject; none by default. See configs/scenarios/attacks.yaml.
+attacks: []

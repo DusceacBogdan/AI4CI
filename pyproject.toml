@@ -8,15 +8,24 @@ version = "0.1.0"
 description = "Attack detection and response for a simulated water treatment plant"
 requires-python = ">=3.10"
 dependencies = [
+    "fastapi>=0.115",
     "numpy>=1.26",
+    "psycopg[binary]>=3.2",
     "pydantic>=2.11",
     "pyyaml>=6.0",
     "redis>=5.0",
+    "uvicorn>=0.30",
 ]
 
 [project.optional-dependencies]
 dev = [
+    "httpx>=0.27",
     "pytest>=8.0",
+]
+notebook = [
+    "ipykernel>=6.29",
+    "matplotlib>=3.8",
+    "nbconvert>=7.16",
 ]
 
 [tool.setuptools.packages.find]

@@ -1,0 +1,20 @@
+# One attack of each type in one day, merged over configs/plant.yaml.
+# Run: python -m simulator --scenario configs/scenarios/attacks.yaml --seed 1 --out data/attacks1
+#
+# Anything left out is drawn from the seed or takes a default (simulator/attacks.py).
+# Optional keys per attack: start (e.g. 10m, plus a random part of a second),
+# duration, target, src_ip, value (malicious_setpoint, sensor_spoofing),
+# rate_multiplier (command_flood).
+#
+# A drawn start of malicious_setpoint or sensor_spoofing is always at a moment
+# when the attack has an effect and no normal write disturbs it. A start given
+# here is taken as it is; then a normal write to the dosing setpoint ends a
+# malicious_setpoint early.
+
+duration: 1d
+
+attacks:
+  - type: reconnaissance
+  - type: malicious_setpoint
+  - type: sensor_spoofing
+  - type: command_flood
