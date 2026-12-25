@@ -1,6 +1,6 @@
 # Default simulator configuration (Milestone 2, section 2).
 # Run: python -m simulator --config configs/plant.yaml --seed 1 --duration 2h --out data/run1
-# All times are UTC. The PLC register map is defined in simulator/plant.py.
+# All times are UTC. The PLC register map is defined in common/registers.py.
 
 seed: 1
 start: "2026-12-01T08:00:00Z"

@@ -17,8 +17,9 @@ from typing import Iterable
 
 import numpy as np
 
+from common.registers import BY_NAME, REGISTERS
 from common.schemas import PLC_FOR_STAGE, PLC_IDS, AttackRecord, AttackType, FunctionCode, Stage
-from simulator.plant import BY_NAME, REGISTERS, Plant
+from simulator.plant import Plant
 from simulator.traffic import Command, txn_ids
 
 MIN_GAP_S = 600  # between an attack with a drawn start and any other attack

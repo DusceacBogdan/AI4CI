@@ -46,10 +46,19 @@ STAGE_FIELDS: dict[Stage, frozenset[str]] = {
 MEASUREMENT_FIELDS = frozenset().union(*STAGE_FIELDS.values())
 
 
+FIRST_TS, END_TS = datetime(1971, 1, 1, tzinfo=timezone.utc), datetime(9999, 1, 1, tzinfo=timezone.utc)
+
+
 def _require_utc(value: datetime) -> datetime:
-    """Reject naive timestamps and normalize aware ones to UTC."""
+    """Reject naive timestamps and normalize aware ones to UTC.
+
+    Only the years 1971 to 9998 in UTC pass, so that adding or subtracting a
+    window or a time zone never overflows.
+    """
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("timestamp must include a timezone")
+    if not FIRST_TS <= value < END_TS:
+        raise ValueError("timestamp is out of range")
     return value.astimezone(timezone.utc)
 
 
@@ -67,7 +76,7 @@ class _Event(BaseModel):
 class TelemetryEvent(_Event):
     """Stream A: one sensor reading per stage every 5 seconds."""
 
-    seq: int = Field(ge=0, description="Per-stage counter for dedupe and loss detection")
+    seq: int = Field(ge=0, le=2**63 - 1, description="Per-stage counter for dedupe and loss detection")
     stage: Stage
     plc_id: str
     pump_on: bool
@@ -129,7 +138,7 @@ class ModbusEvent(_Event):
         serialize_by_alias=True,
     )
 
-    txn_id: str = Field(min_length=1, max_length=64)
+    txn_id: str = Field(min_length=1, max_length=64, pattern=r"^[ -~]+$")  # printable ASCII
     src_ip: IPv4Address
     dst_plc: str
     function_code: FunctionCode

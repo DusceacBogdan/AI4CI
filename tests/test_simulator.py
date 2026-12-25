@@ -14,12 +14,12 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
+from common.reference import WEEKDAYS
 from common.schemas import (
     MODBUS_STREAM, TELEMETRY_STREAM, FunctionCode, ModbusEvent, ModbusStatus, Stage, TelemetryEvent,
 )
 from simulator.__main__ import main
 from simulator.config import Config
-from simulator.config import WEEKDAYS
 from simulator.run import TELEMETRY_INTERVAL_S, Simulation, play, simulate, to_json
 from simulator.traffic import Command, engineering_writes, operator_writes
 

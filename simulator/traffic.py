@@ -13,9 +13,9 @@ from typing import Optional
 
 import numpy as np
 
+from common.reference import WEEKDAYS
+from common.registers import BY_NAME, REGISTERS
 from common.schemas import PLC_FOR_STAGE, FunctionCode
-from simulator.config import WEEKDAYS
-from simulator.plant import BY_NAME, REGISTERS
 
 OPERATOR_SETPOINTS = [r for r in REGISTERS if r.operator_range]
 HMI_PLC_OFFSET_S = 0.05  # the HMI polls PLC-1, PLC-2, PLC-3 one after another

@@ -9,10 +9,10 @@ import pytest
 import redis
 from fastapi.testclient import TestClient
 
+from common.registers import REGISTERS
 from common.schemas import FunctionCode, ModbusStatus
 from simulator.__main__ import main
 from simulator.control import create_app, serve
-from simulator.plant import REGISTERS
 from simulator.run import Simulation
 from simulator.traffic import Command
 from tests.test_simulator import CLEAN, CONFIG, FakeRedis, config

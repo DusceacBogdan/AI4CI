@@ -89,11 +89,53 @@ curl -X DELETE localhost:8010/actions/set_plc_safe_mode/PLC-2
 
 `block_source` drops commands from an address before they reach a PLC. `set_plc_safe_mode` puts a PLC's setpoints at safe values and rejects writes; water output falls to 70% of demand while it is on. Blocking a source does not undo what it already wrote.
 
+### Ingestion
+
+Ingestion reads both Redis streams, checks every event and stores it in TimescaleDB. It also builds one row of features per PLC for every 30 s window (table `window_features`, code in `features/windows.py`). It connects as `app_role` and takes the database settings from the environment. Only one process can run per database.
+
+```bash
+set -a; source .env; set +a
+python -m ingestion --redis redis://localhost:6379/0            # run until Ctrl-C
+python -m ingestion --redis redis://localhost:6379/0 --drain    # process what is in the streams, close all windows, exit
+```
+
+Windows follow the event time, so the speed of the simulator does not matter. A window closes at the first event of its run that is 5 s or more past its end. The last windows of a run therefore stay open until `--drain` closes them. Stop the running service before a drain, because only one process may run. A drain during a live simulation cuts the current window short.
+
+| Event | What happens to it |
+| --- | --- |
+| Late | It arrived after its window had closed. It is stored with `is_late = true` and does not change that window. If it is the newest write or reading so far, later windows use it |
+| Duplicate | The same event is stored already. It is counted and dropped. The key is the stage and `seq` for telemetry and the `txn_id` for Modbus, within one run |
+| Quarantined | It breaks the schema, its key belongs to a stored event with other content, or its time is more than 5 minutes away from the newest event of its run. It goes to the table `quarantine` with the reason. `received_at` there is the time it reached Redis |
+
+The process can be stopped or killed at any moment, and the next start continues where it stopped. Entries of windows that were still open are read again then, and count as duplicates. A lost connection to Redis or the database ends the process with an error, and nothing restarts it by itself.
+
+Every simulation needs its own run id. The same seed and settings give the same default id, so the events of such a second run count as duplicates. Set another id with `--run-id` when you publish it.
+
+Two limits to know:
+
+- **Clock:** the first event of a run is trusted. If its time is wrong, or if both streams have a gap of more than 5 minutes, the rest of the run ends in quarantine. A new run id starts fresh.
+- **Memory:** nothing trims the Redis streams. One simulated day takes about 39 MB.
+
+**Features.** The names in `window_features.features` follow `features/windows.py`. These need an explanation:
+
+| Feature | Meaning |
+| --- | --- |
+| `sp_<register>` | Setpoint in force at the end of the window: the last accepted write, or the register default before the first one |
+| `unplanned_writes` | Writes that match no planned change. A match needs the register, the value and the time of the maintenance schedule, so ordinary operator writes count as unplanned |
+| `in_maintenance` | 1 if a maintenance window with a planned change for this PLC overlaps the window |
+| `new_source_registers` | Pairs of source address and register that this run has not seen before |
+| `write_gap_min_s` | Shortest time between two writes to this PLC, including the last write before the window. At most 3600, also when there is nothing to measure |
+| `<sensor>_last`, `<sensor>_mean` | Latest reading at the end of the window, which can come from an earlier window, and the mean over this window |
+| `telemetry_age_s` | Age of the latest reading at the end of the window |
+| `safe_mode`, `safe_mode_any` | This PLC, or any PLC, is in safe mode |
+
+Ingestion does not know about safe mode yet. Both flags stay 0 and `sp_<register>` keeps the old value until actions are recorded in week 7.
+
 ## Repository layout
 
 | Folder | Contents |
 | --- | --- |
-| `common/` | Event schemas shared by all components |
+| `common/` | Event schemas, PLC registers and reference data shared by all components |
 | `simulator/` | Plant physics, normal traffic, attacks, control API |
 | `ingestion/` | Validator, deduplication, quarantine, window builder |
 | `features/` | Feature code shared by online and offline processing |
@@ -104,4 +146,4 @@ curl -X DELETE localhost:8010/actions/set_plc_safe_mode/PLC-2
 | `evaluation/` | Scenario suite and metrics |
 | `db/init/` | Database schema and roles |
 | `configs/` | Simulator and scenario configuration |
-| `tests/` | Unit tests |
+| `tests/` | Unit tests, and integration tests that are skipped when the Docker services are not running |

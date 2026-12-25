@@ -1,4 +1,4 @@
-"""Plant physics and the PLC register map (Milestone 2, section 2.1).
+"""Plant physics (Milestone 2, section 2.1). The PLC register map is in common/registers.py.
 
 Three stages, one PLC each: intake (PLC-1) fills the storage tank through the
 dosing stage (PLC-2), and the storage stage (PLC-3) pumps water out to meet
@@ -9,39 +9,14 @@ what the physics does on the next step.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
 
 import numpy as np
 
+from common.registers import BY_ADDRESS, REGISTERS
 from common.schemas import FunctionCode, ModbusStatus, Stage
 
-
-@dataclass(frozen=True)
-class Register:
-    plc: str
-    address: int
-    name: str
-    lo: int  # writes outside [lo, hi] are rejected with a Modbus exception
-    hi: int
-    default: int
-    operator_range: Optional[tuple[int, int]] = None  # values operators pick in normal work
-
-
-# The holding register map, defined once. Raw 16-bit values; units in comments.
-REGISTERS: tuple[Register, ...] = (
-    Register("PLC-1", 40001, "intake_pump_mode", 0, 2, 1),  # 0 off, 1 auto (level control), 2 manual on
-    Register("PLC-1", 40002, "intake_flow_sp", 100, 600, 350, (320, 380)),  # 0.1 L/s
-    Register("PLC-1", 40003, "level_start_sp", 50, 550, 250, (230, 270)),  # cm, pump starts at or below
-    Register("PLC-1", 40004, "level_stop_sp", 50, 550, 400, (380, 420)),  # cm, pump stops at or above
-    Register("PLC-2", 40011, "dosing_pump_mode", 0, 1, 1),  # 0 off, 1 on (only doses while water flows)
-    Register("PLC-2", 40012, "dosing_rate_sp", 0, 200, 55, (45, 65)),  # g/h of chlorine
-    Register("PLC-3", 40021, "outflow_pump_mode", 0, 1, 1),  # 0 off, 1 on
-    Register("PLC-3", 40022, "pressure_sp", 100, 400, 210, (200, 230)),  # 0.01 bar
-)
-BY_ADDRESS = {(r.plc, r.address): r for r in REGISTERS}
-BY_NAME = {r.name: r for r in REGISTERS}
 
 MIN_PUMP_LEVEL_M = 0.2  # outflow pump stops below this level (dry-run protection)
 DEMAND_NOISE_TAU_S = 600.0  # correlation time of the demand noise

@@ -5,16 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import time, timezone
+from datetime import timezone
 from ipaddress import IPv4Address
-from pathlib import Path
 from typing import Literal, Optional
 
-import yaml
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AwareDatetime, Field, field_validator, model_validator
 
+from common.reference import Asset, MaintenanceWindow, Strict, read_yaml
 from common.schemas import MEASUREMENT_FIELDS, PLC_IDS, STAGE_FIELDS, AttackType, Stage
-from simulator.plant import BY_NAME
 
 _UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 PlcId = Literal[tuple(sorted(PLC_IDS))]
@@ -28,11 +26,7 @@ def parse_duration(value) -> int:
     return int(match[1]) * _UNITS[match[2] or "s"]
 
 
-class _Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-class PlantParams(_Strict):
+class PlantParams(Strict):
     tank_area_m2: float = Field(gt=0)
     tank_height_m: float = Field(gt=0)
     initial_level_m: float = Field(ge=0)
@@ -50,7 +44,7 @@ class PlantParams(_Strict):
         return self
 
 
-class Drift(_Strict):
+class Drift(Strict):
     stage: Stage
     measurement: str
     per_hour: float
@@ -62,7 +56,7 @@ class Drift(_Strict):
         return self
 
 
-class TelemetryParams(_Strict):
+class TelemetryParams(Strict):
     noise_std: dict[str, float]
     drift: Optional[Drift] = None  # slow calibration drift on one sensor, off when null
 
@@ -75,7 +69,7 @@ class TelemetryParams(_Strict):
         return value
 
 
-class TrafficParams(_Strict):
+class TrafficParams(Strict):
     hmi_poll_s: float = Field(gt=0)
     hmi_jitter_s: float = Field(ge=0)
     hmi_exception_rate: float = Field(ge=0, le=1)  # reads answered "PLC busy", no effect on the plant
@@ -91,53 +85,10 @@ class TrafficParams(_Strict):
         return value
 
 
-class Imperfections(_Strict):
+class Imperfections(Strict):
     jitter_s: float = Field(ge=0)
     loss: float = Field(ge=0, le=1)
     duplicate: float = Field(ge=0, le=1)
-
-
-class Asset(_Strict):
-    ip: IPv4Address
-    role: Literal["hmi", "operator_station", "engineering_workstation"]
-    name: str
-
-
-class PlannedChange(_Strict):
-    setpoint: str  # register name from simulator.plant.REGISTERS
-    value: int
-
-    @field_validator("setpoint")
-    @classmethod
-    def _known_setpoint(cls, value: str) -> str:
-        if value not in BY_NAME:
-            raise ValueError(f"unknown setpoint {value!r}")
-        return value
-
-
-WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-
-
-class MaintenanceWindow(_Strict):
-    """A recurring window: every listed weekday from start to end (HH:MM UTC, same day)."""
-
-    start: time
-    end: time
-    weekdays: list[Literal[WEEKDAYS]] = list(WEEKDAYS)
-    changes: list[PlannedChange] = []
-
-    @field_validator("start", "end", mode="before")
-    @classmethod
-    def _hh_mm(cls, value):
-        if not isinstance(value, str):  # YAML reads an unquoted 20:00 as the number 1200
-            raise ValueError(f"time of day must be a quoted 'HH:MM' string, got {value!r}")
-        return value
-
-    @model_validator(mode="after")
-    def _ends_after_start(self) -> "MaintenanceWindow":
-        if self.end <= self.start:
-            raise ValueError("maintenance window must end after it starts")
-        return self
 
 
 ATTACK_TARGETS = {  # types that work on some PLCs only; the others take any PLC
@@ -147,7 +98,7 @@ ATTACK_TARGETS = {  # types that work on some PLCs only; the others take any PLC
 }
 
 
-class Attack(_Strict):
+class Attack(Strict):
     """One attack to inject. simulator.attacks fills in whatever is left out."""
 
     type: AttackType
@@ -175,7 +126,7 @@ class Attack(_Strict):
         return self
 
 
-class Config(_Strict):
+class Config(Strict):
     seed: int
     start: AwareDatetime
     duration: int = Field(gt=0)  # seconds; the YAML may say 2h, 30m, ...
@@ -231,13 +182,6 @@ class Config(_Strict):
         return f"seed-{self.seed}-{hashlib.sha256(settings.encode()).hexdigest()[:6]}"
 
 
-def _read_yaml(path) -> dict:
-    raw = yaml.safe_load(Path(path).read_text()) or {}
-    if not isinstance(raw, dict):
-        raise ValueError(f"{path} is not a YAML mapping")
-    return raw
-
-
 def merge(base: dict, changes: dict) -> dict:
     """Copy of base with changes applied. Nested dicts merge; lists and other values are replaced."""
     merged = dict(base)
@@ -249,8 +193,8 @@ def merge(base: dict, changes: dict) -> dict:
 
 def load_config(path, scenario=None, **overrides) -> Config:
     """Read the YAML file, merge the scenario file over it, then apply overrides that are not None."""
-    raw = _read_yaml(path)
+    raw = read_yaml(path)
     if scenario:
-        raw = merge(raw, _read_yaml(scenario))
+        raw = merge(raw, read_yaml(scenario))
     raw.update({key: value for key, value in overrides.items() if value is not None})
     return Config.model_validate(raw)

@@ -13,6 +13,7 @@ from functools import lru_cache
 import numpy as np
 import pytest
 
+from common.registers import BY_NAME
 from common.schemas import (
     MODBUS_STREAM, AttackRecord, AttackType, FunctionCode, ModbusEvent,
     ModbusStatus, Stage, TelemetryEvent,
@@ -20,7 +21,6 @@ from common.schemas import (
 from simulator.__main__ import main
 from simulator.attacks import SPOOFED, STAGE_OF_PLC, setpoint_at
 from simulator.config import load_config
-from simulator.plant import BY_NAME
 from simulator.run import Simulation, make_rngs, normal_traffic, play, simulate
 from simulator.traffic import Command
 from tests.test_simulator import CLEAN, CONFIG, FakeRedis, config
@@ -421,6 +421,11 @@ def test_setpoint_at_returns_the_last_accepted_write():
 
 # Registry in TimescaleDB
 
+def skip_or_fail(reason: str) -> None:
+    """For tests that need the Docker services. In CI these must run, so a skip would hide a problem."""
+    (pytest.fail if os.environ.get("CI") else pytest.skip)(reason)
+
+
 @pytest.fixture
 def database(monkeypatch):
     """Admin connection to the local database, with the settings of .env. Skips without one."""
@@ -441,7 +446,7 @@ def database(monkeypatch):
     try:
         connect().close()
     except (KeyError, psycopg.OperationalError):
-        pytest.skip("no database reachable")
+        skip_or_fail("no database reachable")
     return connect
 
 

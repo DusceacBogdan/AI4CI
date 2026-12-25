@@ -14,7 +14,13 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -e ".[dev]"
-      - run: pytest -q
+      - name: Start Redis and TimescaleDB for the integration tests
+        run: |
+          cp .env.example .env
+          docker compose up -d --wait --wait-timeout 180 redis timescaledb
+          # The health check already passes while the init scripts run. TCP connections only work after them.
+          timeout 60 sh -c 'until docker compose exec -T timescaledb pg_isready -q -h 127.0.0.1; do sleep 1; done'
+      - run: pytest -q -rs
 
   compose-config:
     runs-on: ubuntu-latest
