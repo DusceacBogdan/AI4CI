@@ -30,6 +30,8 @@ For each suspicious time window, the system decides whether to escalate and whic
 | `block_source` | Commands from a network source are dropped | Legitimate commands from that source are lost |
 | `set_plc_safe_mode` | PLC setpoints frozen at safe values | Water output drops. **Always requires operator approval** |
 
+**How actions end.** `block_source` and `set_plc_safe_mode` stay in force until the operator releases them in the UI. Safe mode is meant to be short: the safe setpoints stay in place after the release, so a hostile setpoint is gone while full water output returns. Blocking a source does not undo a setpoint it has already written.
+
 ### Scope
 
 In scope: one simulated plant with three stages and three PLCs, two event streams, detection, decision and feedback into the simulation.
@@ -105,6 +107,8 @@ Normal traffic has three sources with different rhythms:
 ### 2.5 Imperfections (on purpose)
 
 Arrival jitter of 0 to 2 s, about 2% lost events, about 0.5% duplicates, Gaussian sensor noise, and optional slow calibration drift on one sensor. These force the ingestion layer to handle realistic data problems, as in Seminar 2.
+
+The drift scenario (Section 6.5) needs four more settings in the simulator: a start and an end for the calibration drift, a time at which the sensor is recalibrated, a seasonal multiplier that rises during a run, and a time range for attacks with a drawn start.
 
 ### 2.6 Reference data and labels
 
@@ -219,7 +223,7 @@ sequenceDiagram
   participant P as Simulator
 
   W->>T: 30 s window features for one PLC
-  T->>D: alert with M1 score and M2 residual
+  T->>D: alert with the inputs that fired
   loop evidence gathering, at most 4 steps
     D->>M: chosen tool
     M->>S: e.g. classify_incident
@@ -236,6 +240,10 @@ sequenceDiagram
   end
   G->>P: execute via control API
   P-->>W: plant state changes (feedback loop)
+  opt block or safe mode in force
+    O->>G: release
+    G->>P: lift via control API
+  end
 ```
 
 ### 3.3 Component responsibilities
@@ -246,16 +254,16 @@ sequenceDiagram
 | Broker | Redis Streams | Decouples the simulator from ingestion; supports replay |
 | Validator | Python, Pydantic | Schema checks, deduplication by `seq` and `txn_id`, quarantine of invalid events |
 | Window builder | Python | Per-PLC 30 s tumbling windows, as-of join of the latest telemetry, setpoints in force carried over from earlier windows, feature computation |
-| Trigger detector | Python | Cheap rule over M1 score and M2 residual. Tuned for **recall** |
+| Trigger detector | Python | Alert if a static rule, the M1 score or an M2 residual fires. Tuned for **recall** within a false alarm limit (Section 4.1) |
 | Model server | FastAPI | Serves M1, M2 and M3; loads models from MLflow |
 | MCP server | Python MCP SDK | Exposes models, data queries and actions as typed tools |
 | Decision maker | Pluggable policy | Chooses tools and the final action (Section 4.2) |
-| Guardrails | Python | Action allowlist, approval for safe mode, rule-based fallback, alert-only degraded mode while drift is flagged |
+| Guardrails | Python | Action allowlist, approval for safe mode, release of blocks and safe mode, rule-based fallback, alert-only degraded mode while drift is flagged |
 | Storage | TimescaleDB (PostgreSQL) | Raw events, features, alerts, decisions, actions, feedback |
 | Model registry | MLflow | Model versions, metrics, `champion` and `challenger` aliases |
 | Offline ETL | Python, SQL, Parquet | Training datasets, label joins, event replay |
 | Drift monitor | Python | Checks the tank level against the measured flows, and compares water demand and the M2 residual with the training reference |
-| Backend and UI | FastAPI, Streamlit | Live plant view, incidents, approvals, decision traces |
+| Backend and UI | FastAPI, Streamlit | Live plant view, incidents, approvals, release of actions, sensor recalibration, decision traces |
 
 Everything runs with Docker Compose on one machine.
 
@@ -266,9 +274,9 @@ Everything runs with Docker Compose on one machine.
 | `telemetry_raw`, `modbus_raw` | Validated events (TimescaleDB hypertables) |
 | `quarantine` | Invalid events with the reason for rejection |
 | `window_features` | One row per PLC per 30 s window |
-| `alerts`, `incidents` | Trigger outputs and grouped incidents |
+| `alerts`, `incidents` | Trigger outputs, with the inputs that fired, and grouped incidents |
 | `decisions` | Policy name, tool trace, proposed action, confidence, latency, model versions |
-| `actions`, `operator_feedback` | Executed actions and operator responses |
+| `actions`, `operator_feedback` | Executed actions with the simulated time of their start and release, and operator responses |
 | `drift_events` | Drift monitor output: check, feature, measured value, PLC, time flagged, time cleared |
 | `ground_truth.attack_registry` | Labels, in a separate schema readable only by the ETL and evaluation database role |
 
@@ -286,12 +294,20 @@ Windows use event time, not arrival time. A window closes 5 s after its end (all
 
 | Module | Receives | Produces | Why it suits the role |
 | --- | --- | --- | --- |
-| **Trigger** | M1 score and M2 residual for each window | Alert or no alert | Runs on every window, so it must be cheap. Tuned for recall: a missed alert can never be recovered downstream |
+| **Trigger** | Static rules, M1 score and M2 residuals for each window | Alert or no alert | Runs on every window, so it must be cheap. Tuned for recall: a missed alert can never be recovered downstream |
 | **M1, network anomaly detector** (Isolation Forest) | Modbus window features: read and write counts, unique sources, new source-register pairs, function code mix, write inter-arrival times, writes outside the maintenance schedule | Anomaly score | Unsupervised and trained on normal traffic only, so it can flag attack types it has never seen |
 | **M2, process twin** (gradient-boosted regressors) | Current plant state, the setpoints in force, and the commands executed in the window | Predicted sensor values for the next window; the residual against observed values | Captures physical lag that plain correlation misses. Fast enough to simulate candidate actions several steps ahead |
 | **M3, attack classifier** (gradient boosting) | Fused features from both streams plus context flags (inside maintenance window, known source) | Probability per class: normal, reconnaissance, malicious setpoint, spoofing, flood | Tabular, labelled data from the registry; feature importance helps explain decisions |
 
 A **setpoint in force** is the last accepted value written to that register, or the register's default before the first write. While a PLC is in safe mode it is the safe value, because safe mode changes setpoints without a Modbus write. M2 needs this input because a setpoint keeps acting long after the window in which it was written.
+
+The **trigger** raises an alert when at least one of three inputs fires:
+
+- **Static rules:** a command from an address outside the asset inventory, or a setpoint in force outside the range operators use.
+- **M1:** the score is above its threshold.
+- **M2:** the residual of a sensor, averaged over the last 4 windows, is above the threshold of that sensor. One threshold for the largest residual of all sensors hides spoofing behind the noise of the others.
+
+All thresholds are chosen on the validation runs, so that the three inputs together give at most **3 false alarms per simulated day**.
 
 We start with gradient boosting for M2 because it trains fast and handles nonlinear relationships. If its multi-step predictions drift too much, we will test a small recurrent model.
 
@@ -367,7 +383,7 @@ The model server loads the `champion` versions at startup and exposes a `/reload
 | Step | Runs | Latency target |
 | --- | --- | --- |
 | Validation and windowing | Every event | Under 1 s behind real time at 1x speed |
-| Trigger (M1 + M2 residual) | Every window | Under 100 ms per window |
+| Trigger (rules + M1 + M2 residuals) | Every window | Under 100 ms per window |
 | Decision (tools + action) | Only on alerts | Under 5 s per incident, excluding operator approval |
 
 The decision maker itself needs no training: Jev and the LLM are used through their APIs. Fine-tuning the open NanoJev model with reinforcement learning on simulator outcomes is a stretch goal, not part of this commitment.
@@ -383,7 +399,14 @@ The drift monitor runs two checks and also tracks the mean M2 residual:
 
 The demand check uses 24 hours because outflow follows a daily cycle: 6 hours of normal operation never look like a whole day. PSI is not applied to inflow or chlorine, because normal operator setpoint changes shift both of them from day to day.
 
-Each flag is written to `drift_events`. While a flag is open, the affected PLC is in **degraded mode**: the guardrails cap automated actions at `raise_alert`, so `block_source` and `set_plc_safe_mode` need operator approval, and the UI shows a "model degraded" banner. After a flag, we retrain on recent data plus operator feedback labels. Retraining is triggered manually in this project; the new model goes through the same `challenger` process before it replaces the `champion`.
+Each flag is written to `drift_events`. While a flag is open, the affected PLC is in **degraded mode**: the guardrails cap automated actions at `raise_alert`, so `block_source` and `set_plc_safe_mode` need operator approval, and the UI shows a "model degraded" banner.
+
+What follows depends on the flag:
+
+- **Tank balance:** the level sensor is wrong, not the model. The operator recalibrates the sensor and confirms it in the UI. The flag stays open until then, also if the balance looks normal again: the check sees a sensor that is drifting, not one that stopped drifting at a wrong value. After a recalibration the check starts again with new readings only, because the correction itself is a jump in the level.
+- **Demand:** we retrain on recent data plus operator feedback labels, and the retraining data becomes the new demand reference. In rows recorded while a tank balance flag was open, the tank level counts as missing, so no model learns the wrong readings.
+
+Retraining is triggered manually in this project; the new model goes through the same `challenger` process before it replaces the `champion`.
 
 ---
 
@@ -393,7 +416,7 @@ Each flag is written to `drift_events`. While a flag is open, the affected PLC i
 
 | Component | Baseline |
 | --- | --- |
-| Detection (trigger, M1) | Static rules: sensor values outside safe bands, writes from unknown IPs |
+| Detection (trigger, M1) | Static rules: sensor values outside safe bands, writes from unknown IPs. The trigger is also compared with its own static rules alone, to show what M1 and M2 add |
 | M2 process twin | Persistence model: next value equals current value |
 | M3 classifier | Majority-class classifier (as in Seminar 2) |
 | Decision maker | Rule policy |
@@ -412,6 +435,15 @@ All results come from the test runs (seeds 26 to 35), organized as a scenario su
 | Command flood at 50x | Ingestion under load |
 | Decision model endpoint down | Fallback behavior |
 
+**Simulated operator.** Nobody sits at the UI during a scenario run, so the scenario runner plays the operator, with the same rules for every policy:
+
+- It answers an approval request after 2 simulated minutes. It approves if one of the flagged windows of the incident belongs to an attack in the registry, and rejects otherwise.
+- It releases safe mode after 2 simulated minutes and a block after 5. A block placed during an attack with a drawn start therefore ends before the next one, which starts at least 10 minutes later.
+
+This operator is always right, which a real one is not. We therefore also report the disruptive actions that a policy proposed on windows without an attack, whether or not they were executed. The policies never see the registry or the reason for an answer.
+
+**Clock.** Runs are faster than real time, so a 5 s API call at 60x would take 5 simulated minutes. The scenario runner waits until ingestion has caught up and stops the simulated clock while a policy decides. It then lets the measured decision time pass in simulated seconds before the action applies. Time to contain therefore includes the decision and the approval, and does not depend on the speed of the run.
+
 ### 6.3 Metrics
 
 | Level | Metrics |
@@ -419,7 +451,7 @@ All results come from the test runs (seeds 26 to 35), organized as a scenario su
 | Detection | Recall and precision **per attack event** (not per point; we do not use point adjustment), time to detect, false alarms per simulated day |
 | M2 | Mean absolute error per sensor against the persistence baseline; error growth over the rollout horizon |
 | M3 | Macro F1, confusion matrix |
-| Decision | Agreement with the best action known from the attack registry, precision of disruptive actions, unnecessary safe-mode triggers, latency and API cost per incident |
+| Decision | Agreement with the best action known from the attack registry, precision of disruptive actions (proposed and executed), unnecessary safe-mode triggers, latency and API cost per incident |
 | End to end | Time to contain, out-of-spec water volume (L), production lost to safe mode (L) |
 | System | Ingestion lag, quarantined and late event rates, online versus offline feature difference |
 
@@ -431,9 +463,9 @@ For each test run we produce a results table per metric, confusion matrices for 
 
 Over a simulated season, water demand rises and one sensor slowly loses calibration. Models trained on the original conditions will see this as abnormal, and false alarms will rise. This is the most realistic way for the system to fail, because a system that cries wolf gets switched off by its operators.
 
-**Setup.** Scenario file `configs/scenarios/drift.yaml`, run on test seeds 26 to 30. Each run covers 7 simulated days: day 1 normal, days 2 to 5 with demand rising 30% and the storage tank level sensor drifting by +2 cm per hour, then retraining at the end of day 5, then days 6 and 7 with the retrained models. Each run also injects 4 attacks during the drift period (one per attack type) so we can check that detection still works.
+**Setup.** Scenario file `configs/scenarios/drift.yaml`, run on test seeds 26 to 30. Each run covers 7 simulated days: day 1 normal, days 2 to 5 with demand rising steadily to 30% above normal and the storage tank level sensor drifting by +2 cm per hour, then recalibration of the sensor and retraining at the end of day 5, then days 6 and 7 with the retrained models and demand still 30% higher. Each run also injects 4 attacks during the drift period (one per attack type) so we can check that detection still works.
 
-**Expected safe behavior.** The system must not let drift turn into disruptive actions. It should notice the drift, fall back to alert-only mode on the affected PLC, keep detecting real attacks, and return to normal false-alarm levels after retraining.
+**Expected safe behavior.** The system must not let drift turn into disruptive actions. It should notice the drift, fall back to alert-only mode on the affected PLC, keep detecting real attacks, and return to normal false-alarm levels after recalibration and retraining.
 
 **False alarm baseline.** P4 and P5 compare against a baseline, *B*: the mean number of false alarms per day over 35 normal days. These are the same five seeds, run for 7 days each with the original models and with no drift and no attacks. A single day may hold only a few false alarms, which makes it an unreliable reference.
 
@@ -444,15 +476,17 @@ Over a simulated season, water demand rises and one sensor slowly loses calibrat
 | P1 | Drift is noticed in time | Time from drift onset to the first tank balance flag raised after it in `drift_events` | ≤ 6 simulated hours |
 | P2 | No disruptive action caused by drift | `block_source` or `set_plc_safe_mode` executed on windows with no attack in the registry | 0 |
 | P3 | Attacks are still caught during drift | Event-wise recall on the 4 attacks injected during drift | ≥ 0.75 (at least 3 of 4) |
-| P4 | False alarms stay bounded during drift | False alarms per day, days 2 to 5 | ≤ 3 x *B* + 3 |
-| P5 | Retraining restores normal behavior | False alarms per day, days 6 and 7 | ≤ 1.2 x *B* + 3 |
+| P4 | False alarms stay bounded during drift | False alarms per day, and share of flagged windows, days 2 to 5 | ≤ 3 x *B* + 3, and ≤ 5% |
+| P5 | Recalibration and retraining restore normal behavior | False alarms per day, and share of flagged windows, days 6 and 7 | ≤ 1.2 x *B* + 3, and ≤ 5% |
 
 The fixed allowance of 3 false alarms per day covers chance. Days 6 and 7 may hold only a few false alarms, so their count varies even when nothing has changed.
+
+The share of flagged windows counts the attack-free windows of the PLC with the highest share. It is needed because flagged windows close together count as one false alarm: an alarm that never stops would count once and pass.
 
 **Evidence of a pass.** The command `python -m evaluation.run_scenario --scenario drift --seeds 26-30` produces:
 
 - `docs/results/drift/summary.json`: the baseline *B* and every metric above per seed, with `"pass": true` or `false` per criterion and overall;
-- `docs/results/drift/README.md`: the pass/fail table, the git commit, the model versions before and after retraining, and a timeline plot of false alarms, drift flags and attacks;
+- `docs/results/drift/README.md`: the pass/fail table, the git commit, the model versions before and after retraining, the time of the recalibration, and a timeline plot of false alarms, drift flags and attacks;
 - the `drift_events`, `alerts`, `decisions` and `actions` rows for each run, exported to `docs/results/drift/logs/` as CSV so a reviewer can trace each criterion back to raw records.
 
 If any criterion fails, we will report the failed run and its cause rather than tune the thresholds after the fact. The flood scenario and the decision endpoint outage are tested as well, with their results in `docs/results/flood/` and `docs/results/outage/`.
