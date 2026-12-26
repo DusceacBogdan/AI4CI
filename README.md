@@ -17,6 +17,8 @@ All project documents live in [`docs/`](docs/README.md).
 **Results**
 
 - Week 3: [each attack plotted in both streams](docs/results/week-3-attacks.ipynb) (notebook)
+- [Baselines](docs/results/baselines/README.md): static rules, persistence and majority class on the validation runs
+- [M1](docs/results/m1/README.md): the network anomaly detector next to the static rules
 
 ## Quick start
 
@@ -129,7 +131,56 @@ Two limits to know:
 | `telemetry_age_s` | Age of the latest reading at the end of the window |
 | `safe_mode`, `safe_mode_any` | This PLC, or any PLC, is in safe mode |
 
-Ingestion does not know about safe mode yet. Both flags stay 0 and `sp_<register>` keeps the old value until actions are recorded in week 7.
+Ingestion does not know about safe mode yet. Both flags stay 0 and `sp_<register>` keeps the old value until actions are recorded.
+
+### Offline ETL
+
+The offline ETL builds snapshots: folders with labelled feature rows for training and evaluation. It uses the feature code of ingestion.
+
+```bash
+python -m etl split train validation validation_known_source    # about 20 s, writes data/snapshots/<split>/
+
+set -a; source .env; set +a
+python -m etl run RUN_ID                                        # a run that ingestion stored, writes data/snapshots/RUN_ID/
+```
+
+`split` simulates the runs of a split in [`configs/splits.yaml`](configs/splits.yaml). It needs no Docker service. Do not build the split `test` before the final check of a finished model.
+
+`run` reads all stored events of a run, late ones included, and the labels from the attack registry. It connects as `etl_role` and writes nothing to the database. It computes the features again and prints how many values differ from the ones ingestion stored. Late events are the reason for a difference: ingestion had already closed their window. A run without late events must show 0.
+
+| File of a snapshot | Contents |
+| --- | --- |
+| `windows.parquet` | One row per run, PLC and window: the features, `label` (`normal` or the attack type) and `attack_id`. Features that a PLC does not have are null |
+| `attacks.jsonl` | The labels, as the simulator writes them |
+| `manifest.json` | Seeds, run ids, the complete simulator config, the feature version, rows per label and the git commit. For a stored run: the comparison with the online features instead of seeds and config |
+
+A row gets the label of an attack if the PLC is its target and the window overlaps the attack. Training on normal data also leaves out the windows that start within 5 minutes after an attack on the same PLC, because chlorine needs that long to settle.
+
+### Replay
+
+Replay publishes recorded events again, under a new run id. They keep their original timestamps, so ingestion needs no change.
+
+```bash
+python -m etl replay --dir data/run1 --redis redis://localhost:6379/0 --as run1-again --speed 60
+python -m etl replay --run-id RUN_ID --redis redis://localhost:6379/0 --as again --speed 0    # from TimescaleDB, as fast as possible
+```
+
+- Events go out in the order of their timestamps, each one once. Arrival times are not stored, so a replay has no late events and no copies.
+- Labels are not copied. A snapshot of a replayed run labels every row `normal`, so do not train on it.
+- The new run id must differ from the old one. Otherwise ingestion drops everything as duplicates. A folder without `attacks.jsonl` does not tell its run id, so nothing warns you there.
+
+### Baselines and M1
+
+Both commands read the three snapshots from above.
+
+```bash
+python -m evaluation.baselines    # writes docs/results/baselines/
+python -m training.m1             # writes docs/results/m1/ and an MLflow run
+```
+
+The baselines are static rules for the detection, persistence for M2 and the majority class for M3. Detection is measured per attack and per alarm, never per window. [`evaluation/metrics.py`](evaluation/metrics.py) defines the terms.
+
+M1 is an Isolation Forest on the Modbus features. It learns from windows without attacks. Its alarm threshold comes from the validation runs: searching down from the highest score, it is the last one before 3 false alarms per simulated day are first exceeded. The training logs parameters, metrics and the model file to the experiment `m1` in MLflow at `http://localhost:5001`. `MLFLOW_PORT` changes the port and `MLFLOW_TRACKING_URI` the whole address. A user and a password belong in `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD`, not in the address. The chart needs matplotlib: `pip install -e ".[notebook]"`.
 
 ## Repository layout
 
@@ -140,10 +191,10 @@ Ingestion does not know about safe mode yet. Both flags stay 0 and `sp_<register
 | `ingestion/` | Validator, deduplication, quarantine, window builder |
 | `features/` | Feature code shared by online and offline processing |
 | `models/`, `training/` | Model server and training scripts |
-| `etl/` | Offline ETL and event replay |
+| `etl/` | Offline ETL: snapshots of simulated and stored runs, event replay |
 | `decision/` | MCP server, decision policies, guardrails |
 | `ui/` | Backend API and operator UI |
-| `evaluation/` | Scenario suite and metrics |
+| `evaluation/` | Scenario suite, metrics and baselines |
 | `db/init/` | Database schema and roles |
-| `configs/` | Simulator and scenario configuration |
+| `configs/` | Simulator, scenarios and data splits |
 | `tests/` | Unit tests, and integration tests that are skipped when the Docker services are not running |

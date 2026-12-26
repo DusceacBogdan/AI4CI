@@ -9,11 +9,14 @@ description = "Attack detection and response for a simulated water treatment pla
 requires-python = ">=3.10"
 dependencies = [
     "fastapi>=0.115",
+    "mlflow-skinny>=2.19,<3",  # the server in docker-compose.yml is 2.19
     "numpy>=1.26",
     "psycopg[binary]>=3.2",
+    "pyarrow>=16",
     "pydantic>=2.11",
     "pyyaml>=6.0",
     "redis>=5.0",
+    "scikit-learn>=1.5",
     "uvicorn>=0.30",
 ]
 

@@ -1,0 +1,12 @@
+# The attacks of attacks.yaml plus one that no training run has: spoofing of the pressure at PLC-3.
+# This is the scenario of the test runs (seeds 26 to 35, configs/splits.yaml). Use other seeds to try it out:
+# python -m simulator --scenario configs/scenarios/attacks_test.yaml --seed 41 --out data/test41
+
+duration: 1d
+
+attacks:
+  - type: reconnaissance
+  - type: malicious_setpoint
+  - type: sensor_spoofing
+  - type: command_flood
+  - {type: sensor_spoofing, target: PLC-3}
