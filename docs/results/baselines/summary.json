@@ -1,0 +1,463 @@
+{
+  "snapshots": {
+    "train": {
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ],
+      "rows": 172800,
+      "rows_per_label": {
+        "command_flood": 63,
+        "malicious_setpoint": 783,
+        "normal": 171189,
+        "reconnaissance": 58,
+        "sensor_spoofing": 707
+      },
+      "feature_version": 1,
+      "git_commit": "e4518775b89c4ab779acf38e9156c7ff845327ff",
+      "git_dirty": false
+    },
+    "validation": {
+      "seeds": [
+        21,
+        22,
+        23,
+        24,
+        25
+      ],
+      "rows": 43200,
+      "rows_per_label": {
+        "command_flood": 16,
+        "malicious_setpoint": 196,
+        "normal": 42791,
+        "reconnaissance": 15,
+        "sensor_spoofing": 182
+      },
+      "feature_version": 1,
+      "git_commit": "e4518775b89c4ab779acf38e9156c7ff845327ff",
+      "git_dirty": false
+    },
+    "validation_known_source": {
+      "seeds": [
+        21,
+        22,
+        23,
+        24,
+        25
+      ],
+      "rows": 43200,
+      "rows_per_label": {
+        "command_flood": 16,
+        "malicious_setpoint": 196,
+        "normal": 42791,
+        "reconnaissance": 15,
+        "sensor_spoofing": 182
+      },
+      "feature_version": 1,
+      "git_commit": "e4518775b89c4ab779acf38e9156c7ff845327ff",
+      "git_dirty": false
+    }
+  },
+  "static_rules": {
+    "validation": {
+      "Plan: outside the safe band or write from an unknown address": {
+        "attacks": 20,
+        "detected": 8,
+        "event_recall": 0.4,
+        "alarms": 8,
+        "false_alarms": 0,
+        "alarm_precision": 1.0,
+        "false_alarms_per_day": 0.0,
+        "flagged_share_of_attack_free_rows": 0.0,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 18.672
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 2,
+            "median_time_to_detect_s": 96.64
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 1,
+            "median_time_to_detect_s": 94.413
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      },
+      "Outside the safe band only": {
+        "attacks": 20,
+        "detected": 2,
+        "event_recall": 0.1,
+        "alarms": 2,
+        "false_alarms": 0,
+        "alarm_precision": 1.0,
+        "false_alarms_per_day": 0.0,
+        "flagged_share_of_attack_free_rows": 0.0,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 2,
+            "median_time_to_detect_s": 96.64
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      },
+      "Write from an unknown address only": {
+        "attacks": 20,
+        "detected": 6,
+        "event_recall": 0.3,
+        "alarms": 6,
+        "false_alarms": 0,
+        "alarm_precision": 1.0,
+        "false_alarms_per_day": 0.0,
+        "flagged_share_of_attack_free_rows": 0.0,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 18.672
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 1,
+            "median_time_to_detect_s": 94.413
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      },
+      "Any command from an unknown address": {
+        "attacks": 20,
+        "detected": 10,
+        "event_recall": 0.5,
+        "alarms": 10,
+        "false_alarms": 0,
+        "alarm_precision": 1.0,
+        "false_alarms_per_day": 0.0,
+        "flagged_share_of_attack_free_rows": 0.0,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 18.672
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 13.26
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      }
+    },
+    "validation_known_source": {
+      "Plan: outside the safe band or write from an unknown address": {
+        "attacks": 20,
+        "detected": 4,
+        "event_recall": 0.2,
+        "alarms": 4,
+        "false_alarms": 0,
+        "alarm_precision": 1.0,
+        "false_alarms_per_day": 0.0,
+        "flagged_share_of_attack_free_rows": 0.0,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 4,
+            "median_time_to_detect_s": 78.5685
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      },
+      "Outside the safe band only": {
+        "attacks": 20,
+        "detected": 4,
+        "event_recall": 0.2,
+        "alarms": 4,
+        "false_alarms": 0,
+        "alarm_precision": 1.0,
+        "false_alarms_per_day": 0.0,
+        "flagged_share_of_attack_free_rows": 0.0,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 4,
+            "median_time_to_detect_s": 78.5685
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      },
+      "Write from an unknown address only": {
+        "attacks": 20,
+        "detected": 0,
+        "event_recall": 0.0,
+        "alarms": 0,
+        "false_alarms": 0,
+        "alarm_precision": null,
+        "false_alarms_per_day": 0.0,
+        "flagged_share_of_attack_free_rows": 0.0,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      },
+      "Any command from an unknown address": {
+        "attacks": 20,
+        "detected": 0,
+        "event_recall": 0.0,
+        "alarms": 0,
+        "false_alarms": 0,
+        "alarm_precision": null,
+        "false_alarms_per_day": 0.0,
+        "flagged_share_of_attack_free_rows": 0.0,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      }
+    }
+  },
+  "persistence_mae": [
+    {
+      "plc_id": "PLC-1",
+      "sensor": "inflow_lps",
+      "mae": {
+        "1": 0.29072645210834963,
+        "2": 0.5087326906059335,
+        "10": 2.2661055758512485
+      }
+    },
+    {
+      "plc_id": "PLC-1",
+      "sensor": "pressure_bar",
+      "mae": {
+        "1": 0.022235872195848456,
+        "2": 0.035389886358343815,
+        "10": 0.14041397943890216
+      }
+    },
+    {
+      "plc_id": "PLC-2",
+      "sensor": "chlorine_mg_l",
+      "mae": {
+        "1": 0.004826286910692368,
+        "2": 0.00502160931174089,
+        "10": 0.007175843079922026
+      }
+    },
+    {
+      "plc_id": "PLC-2",
+      "sensor": "inflow_lps",
+      "mae": {
+        "1": 0.2944521165740139,
+        "2": 0.5150443753614806,
+        "10": 2.264895828460039
+      }
+    },
+    {
+      "plc_id": "PLC-2",
+      "sensor": "ph",
+      "mae": {
+        "1": 0.009333703944360224,
+        "2": 0.009348862540967808,
+        "10": 0.009633301656920081
+      }
+    },
+    {
+      "plc_id": "PLC-3",
+      "sensor": "outflow_lps",
+      "mae": {
+        "1": 0.24620554898824837,
+        "2": 0.3437576417391304,
+        "10": 0.7028962832414322
+      }
+    },
+    {
+      "plc_id": "PLC-3",
+      "sensor": "pressure_bar",
+      "mae": {
+        "1": 0.009817963516677096,
+        "2": 0.010188742028985506,
+        "10": 0.013732214234196504
+      }
+    },
+    {
+      "plc_id": "PLC-3",
+      "sensor": "tank_level_m",
+      "mae": {
+        "1": 0.009799021857543519,
+        "2": 0.018663584927536232,
+        "10": 0.09074806775086665
+      }
+    }
+  ],
+  "majority_class": {
+    "prediction": "normal",
+    "classes": [
+      "normal",
+      "reconnaissance",
+      "malicious_setpoint",
+      "sensor_spoofing",
+      "command_flood"
+    ],
+    "macro_f1": 0.19904873765859216,
+    "confusion_matrix": [
+      [
+        42791,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        15,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        196,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        182,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        16,
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  }
+}
