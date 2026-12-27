@@ -171,7 +171,7 @@ With thresholds for at most {limit} false alarm per simulated day, M2 detects {s
 On `validation`, the prediction error of M2 is lower than that of persistence for {better_first} of {sensors} sensors at {first} window ahead, and for {better_last} of {sensors} at {last} windows ahead. In the comparison with the plant physics, chlorine is at most {chlorine_gap[0]:.3f} mg/L off after {after[0]} windows and {chlorine_gap[1]:.3f} mg/L after {after[1]}.
 
 - **The choice of the alarm sensors uses knowledge of the simulated attacks.** Only chlorine at PLC-2 and pressure at PLC-3 raise an alarm, because each follows a setpoint directly. The residual of a falsified tank level or flow raises no alarm.
-- **M2 does not replace the rule for malicious setpoints.** It is told the setpoint in force, so a dangerous dose with the expected effect is no mismatch. The rule "setpoint in force outside the operator range" detects {rule_malicious[detected]} of {rule_malicious[attacks]} on `validation`, M2 {malicious[detected]}. What M2 can see is a mismatch around the attack: a write that was lost from the log, or the step at its start or end, which happens inside a window while M2 expects the effect of a whole one. A small step can stay hidden, and so can one at the start of a window.
+- **M2 does not replace the rule for malicious setpoints.** It is told the setpoint in force, so a dangerous dose with the expected effect is no mismatch. On `validation`, the rule "setpoint in force outside the operator range" detects {rule_malicious}, M2 {malicious}. What M2 can see is a mismatch around the attack: a write that was lost from the log, or the step at its start or end, which happens inside a window while M2 expects the effect of a whole one. A small step can stay hidden, and so can one at the start of a window.
 - **A false alarm can count once and still last long.** The longest one: {longest[validation]} on `validation`, {longest[trial]} on `trial`. Share of the attack-free windows that are flagged: {shares[validation]} on `validation`, {shares[trial]} on `trial`. An attack during a running false alarm at the same PLC counts as detected, and the alarm then no longer counts as false.
 - **The numbers on `validation` can be optimistic.** The thresholds were chosen on the same runs. The ones on `trial` are not affected by that. The training does not use the test runs.
 - **The false alarms on the two validation splits are one measurement, not two.** Both have the same normal traffic.
@@ -208,7 +208,7 @@ On `validation_known_source`, with the same thresholds:
 
 ## The `trial` days
 
-Nothing was chosen on them. `trial` has the scenario of the test runs: the four attacks and spoofing at PLC-3 as well.
+Nothing was chosen on them. `trial` has the scenario of the test runs: the four attacks and spoofing at PLC-3 as well. The threshold of M1 comes from `validation` too.
 
 {trial_table}
 
@@ -282,7 +282,9 @@ def train(snapshots: dict[str, Snapshot], out: Path) -> dict:
         scores = {split: score(artifact, snapshots[split].table) for split in MEASURED}
         flags = {split: flag(scores[split], artifact["thresholds"]) for split in MEASURED}
         m2 = {split: detection_metrics(snapshots[split], flags[split]) for split in MEASURED}
-        m1_result = m1.at_limits(m1.fit(snapshots["train"]), snapshots, (m1.LIMIT,))[m1.LIMIT]
+        m1_artifact = m1.fit(snapshots["train"])
+        m1_scores = {split: m1.score(m1_artifact, snapshots[split].table) for split in MEASURED}
+        m1_threshold = m1.find_threshold(validation, m1_scores["validation"], m1.LIMIT)
         parameters = {
             **PARAMETERS, "feature_version": FEATURE_VERSION, "sklearn_version": artifact["sklearn_version"],
             "alarm_sensors": ",".join(ALARM_SENSORS), "max_false_alarms_per_day": LIMIT,
@@ -291,9 +293,10 @@ def train(snapshots: dict[str, Snapshot], out: Path) -> dict:
         }
         summary = {
             "mlflow_run_id": run.info.run_id, "parameters": parameters, "thresholds": finite(artifact["thresholds"]),
-            "snapshots": sources(snapshots), "m2": m2, "m1": {split: m1_result[split] for split in VALIDATION},
+            "snapshots": sources(snapshots), "m2": m2,
+            "m1": {split: detection_metrics(snapshots[split], m1_scores[split] >= m1_threshold) for split in MEASURED},
             "static_rules": {split: {name: detection_metrics(snapshots[split], by_rule) for name, by_rule
-                                     in static_rules(snapshots[split]).items()} for split in VALIDATION},
+                                     in static_rules(snapshots[split]).items()} for split in MEASURED},
             "at_limits": {limit: {"thresholds": finite(chosen), **{
                 split: detection_metrics(snapshots[split], flag(scores[split], chosen)) for split in VALIDATION}}
                 for limit, chosen in thresholds.items()},
@@ -336,6 +339,12 @@ def readme(snapshots: dict[str, Snapshot], summary: dict, drawn: bool) -> str:
     def found(result: dict) -> str:
         return f"{result['per_type'][SPOOFING]['detected']}/{result['per_type'][SPOOFING]['attacks']}"
 
+    def malicious(result: dict) -> str:
+        r = result["per_type"][MALICIOUS]
+        delay = r["median_time_to_detect_s"]
+        time_needed = "" if delay is None else f" (median time to detect {delay:.0f} s)"
+        return f"{r['detected']} of {r['attacks']}{time_needed}"
+
     def numbers(thresholds: dict) -> list[str]:
         return ["none" if thresholds[sensor] is None else f"{thresholds[sensor]:.4f}" for sensor in ALARM_SENSORS]
 
@@ -372,12 +381,12 @@ def readme(snapshots: dict[str, Snapshot], summary: dict, drawn: bool) -> str:
             found(r[split]), f"{r[split]['false_alarms_per_day']:.1f}"))] for r in summary["resampled"]]
     return README.format(
         limit=LIMIT, m2=m2["validation"], spoofing=m2["validation"]["per_type"][SPOOFING],
-        malicious=m2["validation"]["per_type"][MALICIOUS], trial=m2["trial"],
+        malicious=malicious(m2["validation"]), trial=m2["trial"],
         trial_spoofing=m2["trial"]["per_type"][SPOOFING], days=len(days),
         rule_spoofing=max(r["per_type"][SPOOFING]["detected"] for r in rules["validation"].values()),
         longest={split: longest(split) for split in FALSE_ALARMS},
         shares={split: shares(split) for split in FALSE_ALARMS},
-        rule_malicious=rules["validation"][SETPOINT]["per_type"][MALICIOUS],
+        rule_malicious=malicious(rules["validation"][SETPOINT]),
         m1_spoofing=summary["m1"]["validation"]["per_type"][SPOOFING]["detected"], m1_limit=m1.LIMIT,
         sensors=len(SENSORS), first=HORIZONS[0], last=HORIZONS[-1], better_first=better(HORIZONS[0]),
         better_last=better(HORIZONS[-1]), chlorine_gap=gaps(CHLORINE), outflow_gap=gaps(OUTFLOW), after=AFTER,
@@ -389,7 +398,7 @@ def readme(snapshots: dict[str, Snapshot], summary: dict, drawn: bool) -> str:
             ["False alarm limit", "Chlorine, PLC-2 (mg/L)", "Pressure, PLC-3 (bar)"],
             [[f"{limit} per day", *numbers(limits[limit]["thresholds"])] for limit in LIMITS]),
         limits_validation=by_limit("validation"), limits_known_source=by_limit("validation_known_source"),
-        trial_table=detection_table({"M2": m2["trial"]}), day_false=span([day["false_alarms"] for day in days]),
+        trial_table=next_to_others("trial"), day_false=span([day["false_alarms"] for day in days]),
         day_spoofing=span([day["spoofing"]["detected"] for day in days]), per_day=days[0]["spoofing"]["attacks"],
         spread=table(["Training days", "Threshold chlorine", "Threshold pressure", "Spoofing on `validation`",
                       "False alarms per day", "Spoofing on `trial`", "False alarms per day"],

@@ -413,8 +413,9 @@ def check_text(text: str, summary: dict) -> None:
     def spoofing(result, form="{detected} of {attacks}"):
         return form.format(**result["per_type"]["sensor_spoofing"])
 
-    def malicious(result, form="{detected} of {attacks}"):
-        return form.format(**result["per_type"]["malicious_setpoint"])
+    def malicious(result):
+        return "{detected} of {attacks} (median time to detect {median_time_to_detect_s:.0f} s)".format(
+            **result["per_type"]["malicious_setpoint"])
 
     def rate(result):
         return f"{result['false_alarms_per_day']:.1f}"
@@ -450,8 +451,7 @@ def check_text(text: str, summary: dict) -> None:
             f"for {lower('1')} of 8 sensors at 1 window ahead, and for {lower('10')} of 8 at 10 windows ahead",
             f"{largest(CHLORINE, '2'):.3f} mg/L off after 2 windows and {largest(CHLORINE, '10'):.3f} mg/L after 10.",
             f"{largest(OUTFLOW, '2'):.2f} L/s of outflow after 2 windows",
-            f"detects {malicious(rules['validation'][baselines.SETPOINT])} on `validation`, "
-            f"M2 {malicious(validation, '{detected}')}.",
+            f"detects {malicious(rules['validation'][baselines.SETPOINT])}, M2 {malicious(validation)}.",
             f"The longest one: {longest('validation')}, {longest('trial')}.",
             f"{flagged('validation')}, {flagged('trial')}.",
             f"On single days: {span([day['false_alarms'] for day in days])} false alarms, and "
@@ -461,7 +461,8 @@ def check_text(text: str, summary: dict) -> None:
             "address of the HMI:\n\n" + baselines.detection_table(
                 {"M2": published["validation_known_source"], "M1": m1_result["validation_known_source"],
                  **rules["validation_known_source"]}),
-            "PLC-3 as well.\n\n" + baselines.detection_table({"M2": trial}),
+            "`validation` too.\n\n" + baselines.detection_table(
+                {"M2": trial, "M1": m1_result["trial"], **rules["trial"]}),
             *(before + baselines.detection_table(
                 {f"M2, at most {k} per day": r[split] for k, r in summary["at_limits"].items()})
               for split, before in (("validation", "On `validation`:\n\n"),
@@ -499,6 +500,8 @@ def test_the_command_writes_results_and_an_mlflow_run(snapshots, splits, tmp_pat
     monkeypatch.setattr(m2, "LIMITS", (24, 48))
     find, chosen_on = m2.find_thresholds, []
     monkeypatch.setattr(m2, "find_thresholds", lambda snap, *rest: chosen_on.append(snap.table) or find(snap, *rest))
+    readme, given = m2.readme, []
+    monkeypatch.setattr(m2, "readme", lambda *args: given.append(args) or readme(*args))
     m2.main([])
     output = capsys.readouterr()
     assert len(chosen_on) == 2 and all(table == splits["validation"].table for table in chosen_on)  # never on trial
@@ -525,6 +528,13 @@ def test_the_command_writes_results_and_an_mlflow_run(snapshots, splits, tmp_pat
     assert m2.false_alarm_size(splits["trial"], found) == summary["false_alarms"]["trial"]
 
     check_text(text, summary)
+    trained = m1.fit(splits["train"])
+    limit = m1.at_limits(trained, splits, (m1.LIMIT,))[m1.LIMIT]["threshold"]
+    assert summary["m1"]["trial"] == baselines.detection_metrics(
+        splits["trial"], m1.score(trained, splits["trial"].table) >= limit)
+    assert summary["static_rules"]["trial"] == {
+        name: baselines.detection_metrics(splits["trial"], by_rule)
+        for name, by_rule in baselines.static_rules(splits["trial"]).items()}
     for split, horizons in (("validation", baselines.HORIZONS), ("sweep_validation", m2.SWEEP_HORIZONS)):
         assert json.loads(json.dumps(errors(artifact, splits[split], horizons))) == summary["errors"][split]
     drawn = m2.fit(splits, 0)
@@ -532,6 +542,9 @@ def test_the_command_writes_results_and_an_mlflow_run(snapshots, splits, tmp_pat
     for split in ("validation", "trial"):
         again = baselines.detection_metrics(splits[split], flag(score(drawn, splits[split].table), limits))
         assert again == summary["resampled"][0][split]
+    (_, results, _), = given  # and the text for a model that finds no malicious setpoint
+    results["m2"]["validation"]["per_type"]["malicious_setpoint"].update(detected=0, median_time_to_detect_s=None)
+    assert "s), M2 0 of 1. What" in readme(*given[0])
 
     # A failed upload leaves the old results complete.
     def fail(*_):
