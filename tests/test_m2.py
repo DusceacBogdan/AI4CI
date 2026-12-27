@@ -273,6 +273,21 @@ def test_only_chlorine_and_ph_react_to_the_dose(splits):
         assert not CHEMISTRY & set(artifact["inputs"][target])
 
 
+def test_a_training_pair_has_the_settings_of_its_second_window():
+    # The dose goes from 55 to 126 g/h in window 3. That is 1 mg/L in the end, and 55 g/h are 55 / 126.
+    chlorine = [0.40, 0.41, 0.42, 0.53, 0.64, 0.75]
+    step = steady(6, sp_dosing_rate_sp={("PLC-2", i): 126.0 for i in (3, 4, 5)},
+                  chlorine_mg_l_mean={("PLC-2", i): value for i, value in enumerate(chlorine)})
+    x, y = m2.training_pairs({"train": step, "sweep": steady(2)})
+    assert x.shape == (5 + 1, len(INPUTS)) and y.shape == (5 + 1, len(STATE))
+    names = (CHLORINE, "sp_dosing_rate_sp", "change of sp_dosing_rate_sp", "dose gap", "dose gap before the change")
+    assert x[1:4, [INPUTS.index(name) for name in names]] == pytest.approx(np.array([
+        [0.41, 55, 0, 55 / 126 - 0.41, 55 / 126 - 0.41],  # window 1 to 2
+        [0.42, 126, 71, 1 - 0.42, 55 / 126 - 0.42],  # window 2 to 3, with the step
+        [0.53, 126, 0, 1 - 0.53, 1 - 0.53]]))
+    assert y[:5, STATE.index(CHLORINE)].tolist() == chlorine[1:]
+
+
 def test_training_uses_attack_free_windows_of_train_and_sweep_only(splits):
     training = {name: splits[name] for name in ("train", "sweep")}  # the others are not there to be read
     x, y = m2.training_pairs(training)
