@@ -25,7 +25,9 @@ from evaluation.baselines import (
     write_results,
 )
 from evaluation.m2 import AFTER, DEFAULT_DOSE, HIGH_DOSE, OUTFLOW, against_physics, errors
-from evaluation.metrics import alarm_columns, count_alarms, detection_metrics, simulated_days
+from evaluation.metrics import (
+    alarm_columns, count_alarms, detection_metrics, longest_false_alarm_min, simulated_days,
+)
 from features.windows import FEATURE_VERSION
 from models.m2 import (
     ALARM_SENSORS, AS_CHANGE, AVERAGED, CHLORINE, INPUTS, INPUTS_OF, SENSOR_COLUMNS, SENSORS, STATE, flag, inputs, load,
@@ -34,9 +36,11 @@ from models.m2 import (
 from training import m1
 from training.command import publish, run_training
 
+ALARM_PLCS = tuple(SENSOR_COLUMNS[sensor][0] for sensor in ALARM_SENSORS)
 TRAINING = ("train", "sweep")
 VALIDATION = m1.VALIDATION
 MEASURED = (*VALIDATION, "trial")  # nothing is chosen on trial
+FALSE_ALARMS = ("validation", "trial")  # the other validation split has the same normal traffic
 SPLITS = (*TRAINING, *MEASURED, "sweep_validation")
 # Nothing here is random: no early stopping, and too few rows for the drawn sample that finds the bins.
 PARAMETERS = {"max_iter": 200, "learning_rate": 0.1, "early_stopping": False}
@@ -142,6 +146,13 @@ def single_days(snapshot: Snapshot, flags: np.ndarray) -> list[dict]:
     return days
 
 
+def false_alarm_size(snapshot: Snapshot, flags: np.ndarray) -> dict:
+    """How long false alarms last, which their number does not show. Shares only for the PLCs that can raise one."""
+    free, plcs = attack_free(snapshot), snapshot.column("plc_id")
+    return {"longest_min": longest_false_alarm_min(snapshot, flags), "flagged_share_of_attack_free_rows": {
+        plc: float(flags[free & (plcs == plc)].mean()) for plc in ALARM_PLCS}}
+
+
 def scoring_time_ms(artifact: dict, snapshot: Snapshot, windows: int = 200) -> dict:
     """Time to score the newest window, from the rows that the online trigger will hold."""
     rows, times = plant_windows(snapshot.table).rows, []
@@ -161,6 +172,7 @@ Its error is lower than that of persistence for {better_first} of {sensors} sens
 
 - **The choice of the alarm sensors uses knowledge of the simulated attacks.** Only chlorine at PLC-2 and pressure at PLC-3 raise an alarm, because each follows a setpoint directly. A falsified tank level or flow would not raise an alarm by M2.
 - **M2 does not replace the rule for malicious setpoints.** It is told the setpoint in force, so a dangerous dose with the expected effect is no mismatch. The rule "setpoint in force outside the operator range" detects {rule_malicious[detected]} of {rule_malicious[attacks]} on `validation`, M2 {malicious[detected]}. What M2 finds is a write that was lost from the log, or the step at the start or end of the attack: it happens inside a window, and M2 expects the effect of a whole one. A small step can stay hidden, and so can one at the start of a window.
+- **A false alarm can count once and still last long.** The longest one: {longest[validation]} on `validation`, {longest[trial]} on `trial`. Share of the attack-free windows that are flagged: {shares[validation]} on `validation`, {shares[trial]} on `trial`. An attack during a running false alarm at the same PLC counts as detected, and the alarm then no longer counts as false.
 - **The numbers on `validation` are optimistic.** The thresholds were chosen on the same runs. The ones on `trial` are not affected by that. The test runs are not used yet.
 - **The false alarms on the two validation splits are one measurement, not two.** Both have the same normal traffic.
 
@@ -285,6 +297,7 @@ def train(snapshots: dict[str, Snapshot], out: Path) -> dict:
             "at_limits": {limit: {"thresholds": finite(chosen), **{
                 split: detection_metrics(snapshots[split], flag(scores[split], chosen)) for split in VALIDATION}}
                 for limit, chosen in thresholds.items()},
+            "false_alarms": {split: false_alarm_size(snapshots[split], flags[split]) for split in FALSE_ALARMS},
             "trial_days": single_days(snapshots["trial"], flags["trial"]), "resampled": resampled(snapshots),
             "errors": {"validation": errors(artifact, validation, HORIZONS),
                        "sweep_validation": errors(artifact, snapshots["sweep_validation"], SWEEP_HORIZONS)},
@@ -308,6 +321,14 @@ def train(snapshots: dict[str, Snapshot], out: Path) -> dict:
 def readme(snapshots: dict[str, Snapshot], summary: dict, drawn: bool) -> str:
     m2, rules, limits, physics = (summary[key] for key in ("m2", "static_rules", "at_limits", "against_physics"))
     mae, days = summary["errors"], summary["trial_days"]
+
+    def longest(split: str) -> str:
+        minutes = summary["false_alarms"][split]["longest_min"]
+        return f"{minutes:g} minutes" if minutes else "none"
+
+    def shares(split: str) -> str:
+        return " and ".join(f"{share:.1%} at {plc}" for plc, share in
+                            summary["false_alarms"][split]["flagged_share_of_attack_free_rows"].items())
 
     def found(result: dict) -> str:
         return f"{result['per_type'][SPOOFING]['detected']}/{result['per_type'][SPOOFING]['attacks']}"
@@ -353,6 +374,8 @@ def readme(snapshots: dict[str, Snapshot], summary: dict, drawn: bool) -> str:
         malicious=m2["validation"]["per_type"][MALICIOUS], trial=m2["trial"],
         trial_spoofing=m2["trial"]["per_type"][SPOOFING], days=len(days),
         rule_spoofing=max(r["per_type"][SPOOFING]["detected"] for r in rules["validation"].values()),
+        longest={split: longest(split) for split in FALSE_ALARMS},
+        shares={split: shares(split) for split in FALSE_ALARMS},
         rule_malicious=rules["validation"][SETPOINT]["per_type"][MALICIOUS],
         m1_spoofing=summary["m1"]["validation"]["per_type"][SPOOFING]["detected"], m1_limit=m1.LIMIT,
         sensors=len(SENSORS), first=HORIZONS[0], last=HORIZONS[-1], better_first=better(HORIZONS[0]),

@@ -13,7 +13,7 @@ from evaluation import baselines
 from evaluation.baselines import (
     ANY_COMMAND, PLAN_RULES, SETPOINT, detection_table, main, majority_class, persistence, static_rules,
 )
-from evaluation.metrics import detection_metrics
+from evaluation.metrics import detection_metrics, longest_false_alarm_min
 from features.windows import Row
 from tests.test_attacks import ROOT
 from tests.test_etl import record
@@ -78,6 +78,16 @@ def test_metrics_per_attack_event():
     # Attack-free rows: PLC-1 60. PLC-2 without 10, 11 and 12 to 21 (until 640), without 30 to 43 (until 1300): 34.
     # PLC-3 without 33 to 53 (until 1600): 39. Flagged ones: PLC-1 11, PLC-2 28, PLC-3 32 and 57.
     assert result["flagged_share_of_attack_free_rows"] == pytest.approx(4 / (60 + 34 + 39))
+
+
+def test_the_longest_false_alarm_goes_from_its_first_to_its_last_flagged_window():
+    snap = snapshot([record(910, 1000)], runs=("run", "second"))  # PLC-2, windows 30 to 33 of the first run
+    attacked = [("run", "PLC-2", i) for i in (10, 20, 30, 40, 50)]  # the longest alarm, but it holds the attack
+    assert longest_false_alarm_min(snap, flags(snap, *attacked)) == 0
+    one = [*attacked, ("second", "PLC-2", 59)]
+    assert longest_false_alarm_min(snap, flags(snap, *one)) == 0.5
+    several = [*one, *(("run", "PLC-1", i) for i in (0, 8, 19, 31))]  # windows 0 to 19, and 31 on its own
+    assert longest_false_alarm_min(snap, flags(snap, *several)) == 10
 
 
 def test_a_detector_that_flags_everything_is_exposed_by_the_flagged_share():

@@ -357,6 +357,13 @@ def test_an_attack_does_not_count_as_a_false_alarm():
         0.5: {CHLORINE: 3.0, PRESSURE: inf}, 2: {CHLORINE: pytest.approx(1.0), PRESSURE: inf}}
 
 
+def test_the_size_of_false_alarms_is_given_per_plc_that_can_raise_one():
+    snap = snapshot([record(910, 1000)])  # PLC-2 is not attack-free in windows 30 to 43
+    flagged = flags(snap, *(("run", "PLC-2", i) for i in (0, 1, 31)), ("run", "PLC-3", 5))
+    assert m2.false_alarm_size(snap, flagged) == {
+        "longest_min": 1, "flagged_share_of_attack_free_rows": {"PLC-2": 2 / 46, "PLC-3": 1 / 60}}
+
+
 # Errors
 
 def test_errors_use_the_pairs_of_the_baseline_and_the_settings_ahead(splits):
