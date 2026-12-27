@@ -205,6 +205,38 @@
             "median_time_to_detect_s": null
           }
         }
+      },
+      "Setpoint in force outside the operator range": {
+        "attacks": 20,
+        "detected": 4,
+        "event_recall": 0.2,
+        "alarms": 4,
+        "false_alarms": 0,
+        "alarm_precision": 1.0,
+        "false_alarms_per_day": 0.0,
+        "flagged_share_of_attack_free_rows": 0.0,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 4,
+            "median_time_to_detect_s": 20.933
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
       }
     },
     "validation_known_source": {
@@ -323,6 +355,38 @@
             "attacks": 5,
             "detected": 0,
             "median_time_to_detect_s": null
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      },
+      "Setpoint in force outside the operator range": {
+        "attacks": 20,
+        "detected": 4,
+        "event_recall": 0.2,
+        "alarms": 4,
+        "false_alarms": 0,
+        "alarm_precision": 1.0,
+        "false_alarms_per_day": 0.0,
+        "flagged_share_of_attack_free_rows": 0.0,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 4,
+            "median_time_to_detect_s": 20.933
           },
           "reconnaissance": {
             "attacks": 5,

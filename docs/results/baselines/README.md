@@ -18,6 +18,7 @@ On `validation`:
 | Outside the safe band only | 0/5 | 2/5 (97 s) | 0/5 | 0/5 | 0.10 | 1.00 | 0.0 | 0.00% |
 | Write from an unknown address only | 5/5 (19 s) | 0/5 | 1/5 (94 s) | 0/5 | 0.30 | 1.00 | 0.0 | 0.00% |
 | Any command from an unknown address | 5/5 (19 s) | 0/5 | 5/5 (13 s) | 0/5 | 0.50 | 1.00 | 0.0 | 0.00% |
+| Setpoint in force outside the operator range | 0/5 | 4/5 (21 s) | 0/5 | 0/5 | 0.20 | 1.00 | 0.0 | 0.00% |
 
 On `validation_known_source`, where reconnaissance and flood come from the address of the HMI:
 
@@ -27,8 +28,10 @@ On `validation_known_source`, where reconnaissance and flood come from the addre
 | Outside the safe band only | 0/5 | 4/5 (79 s) | 0/5 | 0/5 | 0.20 | 1.00 | 0.0 | 0.00% |
 | Write from an unknown address only | 0/5 | 0/5 | 0/5 | 0/5 | 0.00 | none | 0.0 | 0.00% |
 | Any command from an unknown address | 0/5 | 0/5 | 0/5 | 0/5 | 0.00 | none | 0.0 | 0.00% |
+| Setpoint in force outside the operator range | 0/5 | 4/5 (21 s) | 0/5 | 0/5 | 0.20 | 1.00 | 0.0 | 0.00% |
 
 - The features hold no count of writes from unknown addresses. The rule flags a window that has a write and a command from an unknown address. So a scan counts as detected when someone else writes to the same PLC in the same window. A rule on the writes themselves would find no scan, because scans only read.
+- The rule for the setpoint in force needs the ranges in which operators work. It covers the five registers that have one, not the pump modes. It misses an attack whose write was lost on the way to the log.
 - Compare the detectors within one table, not across the two. The attack times are the same in both, but the drawn targets and setpoint values are not.
 - Both validation splits have the same normal traffic. So the second one is no independent measurement of the false alarms.
 - Safe bands exist per stage. The pressure at the intake (PLC-1) has none.
