@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from math import exp, inf
@@ -22,7 +23,7 @@ from common.schemas import PLC_FOR_STAGE, STAGE_FIELDS
 from etl.snapshots import Snapshot, attack_free, make_table, write_snapshot
 from etl.sweep import run_sweep
 from evaluation import baselines
-from evaluation.m2 import against_physics, errors, physics
+from evaluation.m2 import OUTFLOW, against_physics, errors, physics
 from features.windows import FEATURE_VERSION, WINDOW, build_rows
 from models.m2 import (
     AS_CHANGE, CHEMISTRY, CHLORINE, INPUTS, PH, SENSORS, SETTINGS, STATE, flag, inputs, plant_windows, predict, rollout,
@@ -402,6 +403,89 @@ def test_physics_gives_the_window_means_of_the_plant(monkeypatch):
 
 # The command
 
+def check_text(text: str, summary: dict) -> None:
+    """The headline, the bullets, the persistence sentences and rows of every table have the numbers of the summary."""
+    published, m1_result, rules = summary["m2"], summary["m1"], summary["static_rules"]
+    validation, trial, days = published["validation"], published["trial"], summary["trial_days"]
+    doses, safe_mode = summary["against_physics"]["doses"], summary["against_physics"]["safe_mode"]
+    again = summary["resampled"][0]
+
+    def spoofing(result, form="{detected} of {attacks}"):
+        return form.format(**result["per_type"]["sensor_spoofing"])
+
+    def malicious(result, form="{detected} of {attacks}"):
+        return form.format(**result["per_type"]["malicious_setpoint"])
+
+    def rate(result):
+        return f"{result['false_alarms_per_day']:.1f}"
+
+    def lower(h):
+        return sum(r["m2"][h] < r["persistence"][h] for r in summary["errors"]["validation"])
+
+    def largest(sensor, h):
+        return max(abs(r[sensor][h]["m2"] - r[sensor][h]["plant"]) for r in [*doses.values(), *safe_mode.values()]
+                   if sensor in r)
+
+    def span(values):
+        return " to ".join(map(str, sorted({min(values), max(values)})))
+
+    def flagged(split):
+        shares = summary["false_alarms"][split]["flagged_share_of_attack_free_rows"]
+        return f"{shares['PLC-2']:.1%} at PLC-2 and {shares['PLC-3']:.1%} at PLC-3 on `{split}`"
+
+    def longest(split):
+        return f"{summary['false_alarms'][split]['longest_min']:g} minutes on `{split}`"
+
+    def row(*cells):
+        return "| " + " | ".join(cells) + " |\n"
+
+    def pairs(values, first, second, digits):
+        return [f"{v[first]:.{digits}f} ({v[second]:.{digits}f})" for v in values]
+
+    for expected in (
+            f"M2 detects {spoofing(validation)} spoofing attacks on `validation`, at {rate(validation)} false alarms",
+            f"The best static rule detects {max(spoofing(r, '{detected}') for r in rules['validation'].values())} of "
+            f"them and M1 {spoofing(m1_result['validation'], '{detected}')}. On the {len(days)} days of `trial`, on "
+            f"which nothing was chosen, M2 detects {spoofing(trial)} at {rate(trial)} false alarms",
+            f"for {lower('1')} of 8 sensors at 1 window ahead, and for {lower('10')} of 8 at 10 windows ahead",
+            f"{largest(CHLORINE, '2'):.3f} mg/L off after 2 windows and {largest(CHLORINE, '10'):.3f} mg/L after 10.",
+            f"{largest(OUTFLOW, '2'):.2f} L/s of outflow after 2 windows",
+            f"detects {malicious(rules['validation'][baselines.SETPOINT])} on `validation`, "
+            f"M2 {malicious(validation, '{detected}')}.",
+            f"The longest one: {longest('validation')}, {longest('trial')}.",
+            f"{flagged('validation')}, {flagged('trial')}.",
+            f"On single days: {span([day['false_alarms'] for day in days])} false alarms, and "
+            f"{span([day['spoofing']['detected'] for day in days])} of 2 spoofing attacks",
+            "On `validation`:\n\n" + baselines.detection_table(
+                {"M2": validation, "M1": m1_result["validation"], **rules["validation"]}),
+            "address of the HMI:\n\n" + baselines.detection_table(
+                {"M2": published["validation_known_source"], "M1": m1_result["validation_known_source"],
+                 **rules["validation_known_source"]}),
+            "PLC-3 as well.\n\n" + baselines.detection_table({"M2": trial}),
+            *(before + baselines.detection_table(
+                {f"M2, at most {k} per day": r[split] for k, r in summary["at_limits"].items()})
+              for split, before in (("validation", "On `validation`:\n\n"),
+                                    ("validation_known_source", "with the same thresholds:\n\n"))),
+            *(f"| {k} per day | {r['thresholds'][CHLORINE]:.4f} |" for k, r in summary["at_limits"].items()),
+            row("random state 0", *(f"{again['thresholds'][sensor]:.4f}" for sensor in (CHLORINE, PRESSURE)), *(
+                cell for split in ("validation", "trial")
+                for cell in (spoofing(again[split], "{detected}/{attacks}"), rate(again[split])))),
+            *(row(r["plc_id"], f"`{r['sensor']}`", *pairs(
+                [{"m2": r["m2"][h], "persistence": r["persistence"][h]} for h in r["m2"]], "m2", "persistence", 4))
+              for by_sensor in summary["errors"].values() for r in by_sensor),
+            row("200", *pairs(doses["200"][CHLORINE].values(), "m2", "plant", 3)),
+            row("PLC-2", *pairs(safe_mode["PLC-2"][CHLORINE].values(), "m2", "plant", 3),
+                *pairs(safe_mode["PLC-2"][OUTFLOW].values(), "m2", "plant", 1))):
+        assert expected in text
+
+    sentences = re.findall("M2 is not better than persistence for .*", text)
+    for sentence, by_sensor in zip(sentences, summary["errors"].values(), strict=True):
+        places = re.findall(r"`(\w+)` at (PLC-\d) \(([\d, ]+) ahead", sentence)
+        named = {(sensor, plc, h) for sensor, plc, ahead in places for h in ahead.split(", ")}
+        assert named == {(r["sensor"], r["plc_id"], h) for r in by_sensor for h in r["m2"]
+                         if r["m2"][h] >= r["persistence"][h]}
+
+
 def test_the_command_writes_results_and_an_mlflow_run(snapshots, splits, tmp_path, monkeypatch, capsys):
     import mlflow
 
@@ -411,7 +495,7 @@ def test_the_command_writes_results_and_an_mlflow_run(snapshots, splits, tmp_pat
     monkeypatch.setattr(m2, "SNAPSHOTS", snapshots)
     monkeypatch.setattr(m2, "OUT", tmp_path / "m2")
     monkeypatch.setattr(m2, "RESAMPLES", range(1))
-    monkeypatch.setattr(m2, "LIMIT", 24)  # one false alarm in the hour of validation
+    monkeypatch.setattr(m2, "LIMIT", 48)  # two false alarms in the hour of validation
     monkeypatch.setattr(m2, "LIMITS", (24, 48))
     find, chosen_on = m2.find_thresholds, []
     monkeypatch.setattr(m2, "find_thresholds", lambda snap, *rest: chosen_on.append(snap.table) or find(snap, *rest))
@@ -424,7 +508,7 @@ def test_the_command_writes_results_and_an_mlflow_run(snapshots, splits, tmp_pat
     assert summary["mlflow_run_id"] in output.out and "hunter2" not in output.out + output.err + text
     assert set(summary["snapshots"]) == set(m2.SPLITS)
     for split in m2.VALIDATION:
-        assert summary["m2"][split] == summary["at_limits"]["24"][split]
+        assert summary["m2"][split] == summary["at_limits"]["48"][split]
     rules = {name: result["detected"] for name, result in summary["static_rules"]["validation"].items()}
     assert rules[baselines.SETPOINT] == 1 and rules[baselines.ANY_COMMAND] == 2
     assert summary["m2"]["trial"]["per_type"]["sensor_spoofing"]["attacks"] == 4 and len(summary["trial_days"]) == 2
@@ -438,6 +522,16 @@ def test_the_command_writes_results_and_an_mlflow_run(snapshots, splits, tmp_pat
     artifact = serving.load(client.download_artifacts(run.info.run_id, "model/m2.joblib", str(tmp_path)))
     found = flag(score(artifact, splits["trial"].table), artifact["thresholds"])
     assert baselines.detection_metrics(splits["trial"], found) == summary["m2"]["trial"]
+    assert m2.false_alarm_size(splits["trial"], found) == summary["false_alarms"]["trial"]
+
+    check_text(text, summary)
+    for split, horizons in (("validation", baselines.HORIZONS), ("sweep_validation", m2.SWEEP_HORIZONS)):
+        assert json.loads(json.dumps(errors(artifact, splits[split], horizons))) == summary["errors"][split]
+    drawn = m2.fit(splits, 0)
+    limits = find(splits["validation"], score(drawn, splits["validation"].table), (48,))[48]
+    for split in ("validation", "trial"):
+        again = baselines.detection_metrics(splits[split], flag(score(drawn, splits[split].table), limits))
+        assert again == summary["resampled"][0][split]
 
     # A failed upload leaves the old results complete.
     def fail(*_):
