@@ -1,0 +1,12 @@
+# The attacks of attacks.yaml, but reconnaissance and flood come from the address of the HMI.
+# Run: python -m simulator --scenario configs/scenarios/attacks_known_source.yaml --seed 41 --out data/known41
+#
+# A rule that only looks for unknown addresses misses these two.
+
+duration: 1d
+
+attacks:
+  - {type: reconnaissance, src_ip: 10.0.1.10}
+  - type: malicious_setpoint
+  - type: sensor_spoofing
+  - {type: command_flood, src_ip: 10.0.1.10}

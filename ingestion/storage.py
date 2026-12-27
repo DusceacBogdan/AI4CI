@@ -29,14 +29,19 @@ KINDS = {TELEMETRY_STREAM: "stage", MODBUS_STREAM: "src_ip, dst_plc, register, f
 IDS = {TELEMETRY_STREAM: "seq", MODBUS_STREAM: 'txn_id COLLATE "C"'}  # byte order, as Python compares
 
 
+def connect(role: str, password_variable: str) -> psycopg.Connection:
+    """Raises KeyError for a missing variable and psycopg.Error."""
+    return psycopg.connect(
+        host=os.environ.get("TIMESCALE_HOST", "localhost"), port=os.environ.get("TIMESCALE_PORT", "5432"),
+        dbname=os.environ["POSTGRES_DB"], user=role, password=os.environ[password_variable],
+        connect_timeout=5, autocommit=True, options="-c timezone=UTC",
+    )
+
+
 class Database:
     def __init__(self):
-        """Raises KeyError for a missing variable and psycopg.Error."""
-        self.conn = psycopg.connect(
-            host=os.environ.get("TIMESCALE_HOST", "localhost"), port=os.environ.get("TIMESCALE_PORT", "5432"),
-            dbname=os.environ["POSTGRES_DB"], user="app_role", password=os.environ["APP_DB_PASSWORD"],
-            connect_timeout=5, autocommit=True, options="-c timezone=UTC",
-        )
+        """Raises what connect() raises."""
+        self.conn = connect("app_role", "APP_DB_PASSWORD")
 
     def lock(self) -> bool:
         """False if another process holds the lock. It ends with the connection."""

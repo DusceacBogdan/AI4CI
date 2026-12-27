@@ -1,0 +1,687 @@
+{
+  "mlflow_run_id": "7252aa633cad45179bdb98734ea58460",
+  "parameters": {
+    "n_estimators": 100,
+    "max_samples": 1.0,
+    "random_state": 0,
+    "features": "reads,writes_single,writes_multiple,exceptions,sources,registers,new_source_registers,write_gap_min_s,unplanned_writes",
+    "feature_version": 1,
+    "sklearn_version": "1.10.0",
+    "max_false_alarms_per_day": 3,
+    "train_rows": 170392
+  },
+  "threshold": 0.7433601688136671,
+  "snapshots": {
+    "train": {
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ],
+      "rows": 172800,
+      "rows_per_label": {
+        "command_flood": 63,
+        "malicious_setpoint": 783,
+        "normal": 171189,
+        "reconnaissance": 58,
+        "sensor_spoofing": 707
+      },
+      "feature_version": 1,
+      "git_commit": "e4518775b89c4ab779acf38e9156c7ff845327ff",
+      "git_dirty": false
+    },
+    "validation": {
+      "seeds": [
+        21,
+        22,
+        23,
+        24,
+        25
+      ],
+      "rows": 43200,
+      "rows_per_label": {
+        "command_flood": 16,
+        "malicious_setpoint": 196,
+        "normal": 42791,
+        "reconnaissance": 15,
+        "sensor_spoofing": 182
+      },
+      "feature_version": 1,
+      "git_commit": "e4518775b89c4ab779acf38e9156c7ff845327ff",
+      "git_dirty": false
+    },
+    "validation_known_source": {
+      "seeds": [
+        21,
+        22,
+        23,
+        24,
+        25
+      ],
+      "rows": 43200,
+      "rows_per_label": {
+        "command_flood": 16,
+        "malicious_setpoint": 196,
+        "normal": 42791,
+        "reconnaissance": 15,
+        "sensor_spoofing": 182
+      },
+      "feature_version": 1,
+      "git_commit": "e4518775b89c4ab779acf38e9156c7ff845327ff",
+      "git_dirty": false
+    }
+  },
+  "m1": {
+    "validation": {
+      "attacks": 20,
+      "detected": 11,
+      "event_recall": 0.55,
+      "alarms": 24,
+      "false_alarms": 13,
+      "alarm_precision": 0.4583333333333333,
+      "false_alarms_per_day": 2.6,
+      "flagged_share_of_attack_free_rows": 0.00032870794299265106,
+      "per_type": {
+        "command_flood": {
+          "attacks": 5,
+          "detected": 5,
+          "median_time_to_detect_s": 18.672
+        },
+        "malicious_setpoint": {
+          "attacks": 5,
+          "detected": 0,
+          "median_time_to_detect_s": null
+        },
+        "reconnaissance": {
+          "attacks": 5,
+          "detected": 5,
+          "median_time_to_detect_s": 13.26
+        },
+        "sensor_spoofing": {
+          "attacks": 5,
+          "detected": 1,
+          "median_time_to_detect_s": 6.187
+        }
+      }
+    },
+    "validation_known_source": {
+      "attacks": 20,
+      "detected": 11,
+      "event_recall": 0.55,
+      "alarms": 25,
+      "false_alarms": 14,
+      "alarm_precision": 0.44,
+      "false_alarms_per_day": 2.8,
+      "flagged_share_of_attack_free_rows": 0.00035218708177784037,
+      "per_type": {
+        "command_flood": {
+          "attacks": 5,
+          "detected": 5,
+          "median_time_to_detect_s": 18.672
+        },
+        "malicious_setpoint": {
+          "attacks": 5,
+          "detected": 0,
+          "median_time_to_detect_s": null
+        },
+        "reconnaissance": {
+          "attacks": 5,
+          "detected": 5,
+          "median_time_to_detect_s": 13.26
+        },
+        "sensor_spoofing": {
+          "attacks": 5,
+          "detected": 1,
+          "median_time_to_detect_s": 6.187
+        }
+      }
+    }
+  },
+  "flagged_normal_windows": {
+    "false_windows": 14,
+    "planned": 9
+  },
+  "static_rules": {
+    "validation": {
+      "Plan: outside the safe band or write from an unknown address": {
+        "attacks": 20,
+        "detected": 8,
+        "event_recall": 0.4,
+        "alarms": 8,
+        "false_alarms": 0,
+        "alarm_precision": 1.0,
+        "false_alarms_per_day": 0.0,
+        "flagged_share_of_attack_free_rows": 0.0,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 18.672
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 2,
+            "median_time_to_detect_s": 96.64
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 1,
+            "median_time_to_detect_s": 94.413
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      },
+      "Any command from an unknown address": {
+        "attacks": 20,
+        "detected": 10,
+        "event_recall": 0.5,
+        "alarms": 10,
+        "false_alarms": 0,
+        "alarm_precision": 1.0,
+        "false_alarms_per_day": 0.0,
+        "flagged_share_of_attack_free_rows": 0.0,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 18.672
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 13.26
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      }
+    },
+    "validation_known_source": {
+      "Plan: outside the safe band or write from an unknown address": {
+        "attacks": 20,
+        "detected": 4,
+        "event_recall": 0.2,
+        "alarms": 4,
+        "false_alarms": 0,
+        "alarm_precision": 1.0,
+        "false_alarms_per_day": 0.0,
+        "flagged_share_of_attack_free_rows": 0.0,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 4,
+            "median_time_to_detect_s": 78.5685
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      },
+      "Any command from an unknown address": {
+        "attacks": 20,
+        "detected": 0,
+        "event_recall": 0.0,
+        "alarms": 0,
+        "false_alarms": 0,
+        "alarm_precision": null,
+        "false_alarms_per_day": 0.0,
+        "flagged_share_of_attack_free_rows": 0.0,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      }
+    }
+  },
+  "at_limits": {
+    "0": {
+      "threshold": 0.8304692048986336,
+      "validation": {
+        "attacks": 20,
+        "detected": 1,
+        "event_recall": 0.05,
+        "alarms": 1,
+        "false_alarms": 0,
+        "alarm_precision": 1.0,
+        "false_alarms_per_day": 0.0,
+        "flagged_share_of_attack_free_rows": 0.0,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 1,
+            "median_time_to_detect_s": 48.296
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      },
+      "validation_known_source": {
+        "attacks": 20,
+        "detected": 0,
+        "event_recall": 0.0,
+        "alarms": 0,
+        "false_alarms": 0,
+        "alarm_precision": null,
+        "false_alarms_per_day": 0.0,
+        "flagged_share_of_attack_free_rows": 0.0,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      }
+    },
+    "1": {
+      "threshold": 0.7830710168796724,
+      "validation": {
+        "attacks": 20,
+        "detected": 10,
+        "event_recall": 0.5,
+        "alarms": 14,
+        "false_alarms": 4,
+        "alarm_precision": 0.7142857142857143,
+        "false_alarms_per_day": 0.8,
+        "flagged_share_of_attack_free_rows": 0.0001173956939259468,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 18.672
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 13.26
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      },
+      "validation_known_source": {
+        "attacks": 20,
+        "detected": 4,
+        "event_recall": 0.2,
+        "alarms": 9,
+        "false_alarms": 5,
+        "alarm_precision": 0.4444444444444444,
+        "false_alarms_per_day": 1.0,
+        "flagged_share_of_attack_free_rows": 0.0001173956939259468,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 4,
+            "median_time_to_detect_s": 19.630000000000003
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          }
+        }
+      }
+    },
+    "3": {
+      "threshold": 0.7433601688136671,
+      "validation": {
+        "attacks": 20,
+        "detected": 11,
+        "event_recall": 0.55,
+        "alarms": 24,
+        "false_alarms": 13,
+        "alarm_precision": 0.4583333333333333,
+        "false_alarms_per_day": 2.6,
+        "flagged_share_of_attack_free_rows": 0.00032870794299265106,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 18.672
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 13.26
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 1,
+            "median_time_to_detect_s": 6.187
+          }
+        }
+      },
+      "validation_known_source": {
+        "attacks": 20,
+        "detected": 11,
+        "event_recall": 0.55,
+        "alarms": 25,
+        "false_alarms": 14,
+        "alarm_precision": 0.44,
+        "false_alarms_per_day": 2.8,
+        "flagged_share_of_attack_free_rows": 0.00035218708177784037,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 18.672
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 13.26
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 1,
+            "median_time_to_detect_s": 6.187
+          }
+        }
+      }
+    },
+    "10": {
+      "threshold": 0.6789419842445518,
+      "validation": {
+        "attacks": 20,
+        "detected": 11,
+        "event_recall": 0.55,
+        "alarms": 59,
+        "false_alarms": 48,
+        "alarm_precision": 0.1864406779661017,
+        "false_alarms_per_day": 9.6,
+        "flagged_share_of_attack_free_rows": 0.001173956939259468,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 18.672
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 13.26
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 1,
+            "median_time_to_detect_s": 6.187
+          }
+        }
+      },
+      "validation_known_source": {
+        "attacks": 20,
+        "detected": 11,
+        "event_recall": 0.55,
+        "alarms": 60,
+        "false_alarms": 49,
+        "alarm_precision": 0.18333333333333332,
+        "false_alarms_per_day": 9.8,
+        "flagged_share_of_attack_free_rows": 0.0011974360780446574,
+        "per_type": {
+          "command_flood": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 18.672
+          },
+          "malicious_setpoint": {
+            "attacks": 5,
+            "detected": 0,
+            "median_time_to_detect_s": null
+          },
+          "reconnaissance": {
+            "attacks": 5,
+            "detected": 5,
+            "median_time_to_detect_s": 13.26
+          },
+          "sensor_spoofing": {
+            "attacks": 5,
+            "detected": 1,
+            "median_time_to_detect_s": 6.187
+          }
+        }
+      }
+    }
+  },
+  "detected_per_random_state": {
+    "random_states": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "0": {
+      "validation": [
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        3,
+        0,
+        0
+      ],
+      "validation_known_source": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "1": {
+      "validation": [
+        10,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        10,
+        6
+      ],
+      "validation_known_source": [
+        4,
+        5,
+        4,
+        5,
+        4,
+        5,
+        4,
+        5,
+        5,
+        5
+      ]
+    },
+    "3": {
+      "validation": [
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11
+      ],
+      "validation_known_source": [
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11
+      ]
+    },
+    "10": {
+      "validation": [
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11
+      ],
+      "validation_known_source": [
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11
+      ]
+    }
+  },
+  "scoring_time_ms": {
+    "median": 3.8752079708501697,
+    "max": 9.817290818318725
+  }
+}

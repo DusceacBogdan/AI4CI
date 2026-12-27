@@ -1,0 +1,24 @@
+# The data splits (Milestone 2, section 5.2). Every seed is one simulated run of configs/plant.yaml with the scenario.
+# Build: python -m etl split train validation validation_known_source
+#
+# The test split was defined before any model was trained. Build it only for the final check of a finished model.
+
+train:
+  first_seed: 1
+  last_seed: 20
+  scenario: configs/scenarios/attacks.yaml
+
+validation: # thresholds are chosen here
+  first_seed: 21
+  last_seed: 25
+  scenario: configs/scenarios/attacks.yaml
+
+validation_known_source: # same normal traffic and attack times; reconnaissance and flood come from the address of the HMI
+  first_seed: 21
+  last_seed: 25
+  scenario: configs/scenarios/attacks_known_source.yaml
+
+test:
+  first_seed: 26
+  last_seed: 35
+  scenario: configs/scenarios/attacks_test.yaml
