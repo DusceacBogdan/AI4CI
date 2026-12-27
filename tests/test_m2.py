@@ -93,7 +93,8 @@ def test_a_plant_window_joins_the_rows_of_the_three_plcs():
 
 def test_a_missing_or_repeated_row_is_an_error():
     table = steady(5).table
-    for rows in ([*range(7), *range(8, 15)], [*range(12)], [*range(15), 3], [0]):
+    twice = [0, *range(5), *range(6, 15)]  # window 0 has PLC-1 twice and no PLC-2
+    for rows in ([*range(7), *range(8, 15)], [*range(12)], [*range(15), 3], [0], twice):
         with pytest.raises(ValueError, match="one row of each PLC"):
             plant_windows(table.take(rows))
 
@@ -322,6 +323,22 @@ def test_a_training_pair_has_the_settings_of_its_second_window():
     assert y[:5, STATE.index(CHLORINE)].tolist() == chlorine[1:]
 
 
+def test_a_resample_draws_the_days_of_both_splits_with_replacement():
+    def days(first: int) -> Snapshot:
+        """4 days of 3 windows. The tank level tells which day it is."""
+        return Snapshot(pa.concat_tables([steady(3, runs=(f"day {n}",), tank_level_m_mean={
+            ("PLC-3", i): float(n) for i in range(3)}).table for n in range(first, first + 4)]), [], {})
+
+    training, repeated = {"train": days(0), "sweep": days(4)}, {"train": 0, "sweep": 0}
+    for state in range(5):
+        levels = m2.training_pairs(training, state)[0][:, INPUTS.index(LEVEL)]
+        for name, mine in (("train", levels[levels < 4]), ("sweep", levels[levels >= 4])):
+            pairs = np.unique(mine, return_counts=True)[1]
+            assert pairs.sum() == 4 * 2 and (pairs % 2 == 0).all()  # as many days as before, each of them whole
+            repeated[name] += pairs.max() > 2
+    assert min(repeated.values()) >= 3
+
+
 def test_training_uses_attack_free_windows_of_train_and_sweep_only(splits):
     training = {name: splits[name] for name in ("train", "sweep")}  # the others are not there to be read
     x, y = m2.training_pairs(training)
@@ -435,6 +452,8 @@ def test_physics_gives_the_window_means_of_the_plant(monkeypatch):
 
     result = against_physics(twin())  # a stub that predicts no change
     assert result["doses"][0][CHLORINE][10] == {"plant": pytest.approx(0, abs=0.01), "m2": pytest.approx(55 / 126)}
+    for safe in result["safe_mode"].values():
+        assert safe[CHLORINE][10]["m2"] == pytest.approx(200 / 126)  # the dose before safe mode
     assert list(result["doses_intake_stopped"]) == list(result["doses"])
     for still in result["doses_intake_stopped"].values():
         assert still[CHLORINE] == {h: {who: pytest.approx(55 / 126) for who in ("plant", "m2")} for h in (2, 10)}
@@ -538,6 +557,7 @@ def test_the_command_writes_results_and_an_mlflow_run(snapshots, splits, tmp_pat
     monkeypatch.setattr(m2, "SNAPSHOTS", snapshots)
     monkeypatch.setattr(m2, "OUT", tmp_path / "m2")
     monkeypatch.setattr(m2, "RESAMPLES", range(1))
+    assert m2.LIMIT == 1  # the published one
     monkeypatch.setattr(m2, "LIMIT", 48)  # two false alarms in the hour of validation
     monkeypatch.setattr(m2, "LIMITS", (24, 48))
     find, chosen_on = m2.find_thresholds, []
@@ -594,7 +614,7 @@ def test_the_command_writes_results_and_an_mlflow_run(snapshots, splits, tmp_pat
         raise OSError("upload failed")
 
     before = {path.name: path.read_bytes() for path in (tmp_path / "m2").iterdir()}
-    monkeypatch.setattr(mlflow, "log_artifact", fail)
+    monkeypatch.setattr(mlflow, "log_artifacts", fail)  # the last one
     with pytest.raises(SystemExit) as exit_info:
         m2.main([])
     assert exit_info.value.code == 2 and capsys.readouterr().err.endswith("error: upload failed\n")

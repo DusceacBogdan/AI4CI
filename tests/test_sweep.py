@@ -19,7 +19,7 @@ from tests.test_simulator import CONFIG, config
 
 
 def test_every_planned_change_lies_at_the_start_of_a_window():
-    cfg = config(seed=41, duration="1d")
+    cfg = config(seed=41, duration="60d")  # long enough to draw both ends of every register
     commands, safe_mode = sweep_plan(cfg)
     steps = defaultdict(list)  # register -> (window, value)
     for c in commands:
@@ -30,10 +30,9 @@ def test_every_planned_change_lies_at_the_start_of_a_window():
         register, (windows, values) = BY_NAME[name], map(np.array, zip(*changes))
         gaps = np.diff([0, *windows])
         assert gaps.min() >= 10 and gaps.max() <= 30  # 5 to 15 minutes
-        assert register.lo <= values.min() and values.max() <= register.hi
+        assert values.min() == register.lo and values.max() == register.hi  # far outside the operator range
         if register.operator_range:
             low, high = register.operator_range
-            assert values.min() < low and values.max() > high  # far outside
             assert 0.4 < ((values >= low) & (values <= high)).mean() < 0.8
         else:  # a pump mode
             assert 0.6 < (values == register.default).mean() < 1
@@ -48,8 +47,11 @@ def test_every_planned_change_lies_at_the_start_of_a_window():
 
 def test_setpoints_and_safe_mode_in_the_features_are_those_of_the_plant(monkeypatch):
     cfg, truth, step = config(seed=42, duration="8h", imperfections__loss=0), [], Simulation.step
+    safe_since = {0: set()}  # second -> the PLCs in safe mode from then on
 
     def observe(sim):
+        if sim.plant.safe_mode != list(safe_since.values())[-1]:
+            safe_since[sim.t] = {*sim.plant.safe_mode}
         arrived = step(sim)
         if sim.t % 30 == 0:
             truth.append(({**sim.plant.setpoints}, {*sim.plant.safe_mode}))
@@ -65,6 +67,7 @@ def test_setpoints_and_safe_mode_in_the_features_are_those_of_the_plant(monkeypa
             assert row[f"sp_{r.name}"] == (setpoints[r.name] if r.plc == row["plc_id"] else None)
         assert (row["safe_mode"], row["safe_mode_any"]) == (row["plc_id"] in safe, bool(safe))
     assert {plc for _, safe in truth for plc in safe} == {"PLC-1", "PLC-2", "PLC-3"}
+    assert len(safe_since) == 1 + len(safe_mode) and all(t % 30 == 0 for t in safe_since)  # at the start of a window
 
 
 def test_a_sweep_is_built_twice_with_the_same_result(tmp_path, monkeypatch):
