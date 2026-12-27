@@ -157,7 +157,7 @@ README = """# M2: process twin
 
 With thresholds for at most {limit} false alarm per simulated day, M2 detects {spoofing[detected]} of {spoofing[attacks]} spoofing attacks on `validation`, at {m2[false_alarms_per_day]:.1f} false alarms per day. The best static rule detects {rule_spoofing} of them and M1 {m1_spoofing}. On the {days} days of `trial`, on which nothing was chosen, M2 detects {trial_spoofing[detected]} of {trial_spoofing[attacks]} at {trial[false_alarms_per_day]:.1f} false alarms per day.
 
-Its error is lower than that of persistence for {better_first} of {sensors} sensors at {first} window ahead, and for {better_last} of {sensors} at {last} windows ahead. In the comparison with the plant physics, chlorine is at most {chlorine_gap:.3f} mg/L off after {after} windows.
+Its error is lower than that of persistence for {better_first} of {sensors} sensors at {first} window ahead, and for {better_last} of {sensors} at {last} windows ahead. In the comparison with the plant physics, chlorine is at most {chlorine_gap[0]:.3f} mg/L off after {after[0]} windows and {chlorine_gap[1]:.3f} mg/L after {after[1]}.
 
 - **The choice of the alarm sensors uses knowledge of the simulated attacks.** Only chlorine at PLC-2 and pressure at PLC-3 raise an alarm, because each follows a setpoint directly. A falsified tank level or flow would not raise an alarm by M2.
 - **M2 does not replace the rule for malicious setpoints.** It is told the setpoint in force, so a dangerous dose with the expected effect is no mismatch. The rule "setpoint in force outside the operator range" detects {rule_malicious[detected]} of {rule_malicious[attacks]} on `validation`, M2 {malicious[detected]}. What M2 finds is a write that was lost from the log, or the step at the start or end of the attack: it happens inside a window, and M2 expects the effect of a whole one. A small step can stay hidden, and so can one at the start of a window.
@@ -236,7 +236,7 @@ After safe mode starts on one PLC, with a dose of {high_dose} g/h before:
 
 {safe_mode}
 
-The largest differences after {after} windows are {chlorine_gap:.3f} mg/L of chlorine and {outflow_gap:.2f} L/s of outflow.
+The largest differences are {chlorine_gap[0]:.3f} mg/L of chlorine and {outflow_gap[0]:.2f} L/s of outflow after {after[0]} windows, and {chlorine_gap[1]:.3f} mg/L and {outflow_gap[1]:.2f} L/s after {after[1]}.
 
 ## Score over one validation day
 
@@ -247,7 +247,7 @@ The largest differences after {after} windows are {chlorine_gap:.3f} mg/L of chl
 - One gradient boosting model for each of the {sensors} sensors and 3 pumps, {trees} trees each, trained on {windows} pairs of attack-free windows of `train` and `sweep`.
 - Inputs: the state of the window before, the setpoints in force and safe mode in the predicted window and their change, and the dose gap before and after the change. The dose gap is the distance between chlorine and the value that the dose and the flow lead to in the end.
 - The models of flow, level, pressure and pumps do not see chlorine, pH or the dosing setpoints, because the dose does not move water. The dosing pump sees its own mode.
-- The sweeps are needed for two reasons. They show doses that operators never use. And no write is lost in them: a lost write leaves rows in which the setpoint changed and the sensor did not, and a spoofing attack looks the same.
+- The sweeps are needed for two reasons. They show doses that operators never use. And no write is lost in them. The plant applies a write that the log misses, so the recorded setpoint keeps its old value and does not fit the sensor until the next write. Spoofing also looks like a lasting mismatch, so M2 must not learn to expect one.
 - Score of a sensor: its residual averaged with its sign over the last {averaged} windows, without the sign.
 - The design was chosen in trials on seeds 41 to 90. The seeds of `trial` were used there only as sweep days, never with attacks.
 - Scoring one window takes {ms[median]:.1f} ms (median of 200 windows, longest {ms[max]:.1f} ms). The plan allows 100 ms per window for the whole trigger.
@@ -307,7 +307,7 @@ def train(snapshots: dict[str, Snapshot], out: Path) -> dict:
 
 def readme(snapshots: dict[str, Snapshot], summary: dict, drawn: bool) -> str:
     m2, rules, limits, physics = (summary[key] for key in ("m2", "static_rules", "at_limits", "against_physics"))
-    mae, days, after = summary["errors"], summary["trial_days"], max(AFTER)
+    mae, days = summary["errors"], summary["trial_days"]
 
     def found(result: dict) -> str:
         return f"{result['per_type'][SPOOFING]['detected']}/{result['per_type'][SPOOFING]['attacks']}"
@@ -338,10 +338,10 @@ def readme(snapshots: dict[str, Snapshot], summary: dict, drawn: bool) -> str:
     def next_to_plant(result: dict, sensor: str, digits: int) -> list[str]:
         return [f"{result[sensor][h]['m2']:.{digits}f} ({result[sensor][h]['plant']:.{digits}f})" for h in AFTER]
 
-    def gap(sensor: str) -> float:
-        """The largest difference to the plant at the last horizon."""
-        return max(abs(result[sensor][after]["m2"] - result[sensor][after]["plant"])
-                   for results in physics.values() for result in results.values() if sensor in result)
+    def gaps(sensor: str) -> list[float]:
+        """The largest difference to the plant after each number of windows."""
+        return [max(abs(result[sensor][h]["m2"] - result[sensor][h]["plant"])
+                    for results in physics.values() for result in results.values() if sensor in result) for h in AFTER]
 
     drawn_again = [[f"random state {r['random_state']}", *numbers(r["thresholds"]), *(
         cell for split in ("validation", "trial") for cell in (
@@ -356,7 +356,7 @@ def readme(snapshots: dict[str, Snapshot], summary: dict, drawn: bool) -> str:
         rule_malicious=rules["validation"][SETPOINT]["per_type"][MALICIOUS],
         m1_spoofing=summary["m1"]["validation"]["per_type"][SPOOFING]["detected"], m1_limit=m1.LIMIT,
         sensors=len(SENSORS), first=HORIZONS[0], last=HORIZONS[-1], better_first=better(HORIZONS[0]),
-        better_last=better(HORIZONS[-1]), chlorine_gap=gap(CHLORINE), outflow_gap=gap(OUTFLOW), after=after,
+        better_last=better(HORIZONS[-1]), chlorine_gap=gaps(CHLORINE), outflow_gap=gaps(OUTFLOW), after=AFTER,
         mlflow_run=summary["mlflow_run_id"], experiment=EXPERIMENT, sources=source_lines(snapshots),
         validation=next_to_others("validation"), known_source=next_to_others("validation_known_source"),
         max_flagged=MAX_FLAGGED, thresholds=table(

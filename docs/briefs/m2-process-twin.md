@@ -28,7 +28,7 @@ The dose gap is the distance between chlorine and the value that the dose and th
 | Decision | Trial result |
 | --- | --- |
 | Use the dose gap | The weakest of 40 spoofing attacks has a residual of 0.028 mg/L with it and 0.021 without, and 99.9% of the normal windows stay below 0.006 and 0.008 (trained on sweeps only) |
-| Train on `train` and the sweeps, not on `train` alone | A lost write leaves rows in which the setpoint changed and the sensor did not. A spoofing attack looks the same. With sweeps that covered the operator range thinly and no dose gap, M2 learned to expect it and found 0 to 1 of 40 spoofing attacks |
+| Train on `train` and the sweeps, not on `train` alone | The plant applies a write that the log misses. So the recorded setpoint keeps its old value and does not fit the sensor until the next write. Spoofing also looks like a lasting mismatch. With sweeps that covered the operator range thinly and no dose gap, M2 learned to expect it and found 0 to 1 of 40 spoofing attacks |
 | Flow, level, pressure and pump models do not see chlorine, pH or the dosing setpoints | The dose does not move water. One model predicted 29 L/s of inflow after a dose of 200 g/h, the plant gives 35 |
 | Pressures are predicted as a value, all other sensors as a change | Error of the intake pressure 2 windows ahead: 0.036 against 0.059 bar |
 
@@ -64,7 +64,7 @@ A new split `trial` (seeds 81 to 99, scenario of the test runs) measures the fin
 1. Building a sweep split twice gives identical files. `data/samples/` and the `windows.parquet` of `train`, `validation` and `validation_known_source` stay byte-identical.
 2. In every row of the sweep snapshots, the setpoints and safe mode equal the real state of the simulated plant.
 3. The published errors, false alarms and detections equal an independent calculation.
-4. After 10 windows the rollout is within 0.05 mg/L of the plant physics for every dose from 0 to 200 g/h, also in safe mode, and within 1.5 L/s for the outflow in safe mode.
+4. After 2 and after 10 windows the rollout is within 0.05 mg/L of the plant physics for every dose from 0 to 200 g/h, also in safe mode. After 10 windows it is within 1.5 L/s for the outflow in safe mode. The check after 2 windows is needed: a model trained with the settings of the two windows swapped is 0.015 mg/L off after 10 windows, but 0.098 after 2.
 5. On `validation`, chlorine has a lower error than persistence at 1, 2 and 10 windows. On seeds 109 and 110 its rollout error at 10 windows is at most half that of persistence.
 6. The results report every sensor, also where persistence or a rule is better, and the spread over resampled training days and over the `trial` days.
 7. Training twice on the same snapshots gives identical predictions. Training uses attack-free rows of `train` and `sweep` only.
