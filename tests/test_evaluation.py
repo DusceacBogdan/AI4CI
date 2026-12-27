@@ -11,7 +11,7 @@ import pytest
 from etl.snapshots import Snapshot, make_table, write_snapshot
 from evaluation import baselines
 from evaluation.baselines import (
-    ANY_COMMAND, PLAN_RULES, detection_table, main, majority_class, persistence, static_rules,
+    ANY_COMMAND, PLAN_RULES, SETPOINT, detection_table, main, majority_class, persistence, static_rules,
 )
 from evaluation.metrics import detection_metrics
 from features.windows import Row
@@ -110,6 +110,9 @@ def test_static_rules(monkeypatch):
         unknown_source_commands={(plc, i): float(plc == "PLC-1" and i in (1, 3, 4)) for plc in PLCS for i in range(5)},
         writes_single={(plc, i): float(plc == "PLC-1" and i in (2, 3)) for plc in PLCS for i in range(5)},
         writes_multiple={(plc, i): float(plc == "PLC-1" and i == 4) for plc in PLCS for i in range(5)},
+        sp_dosing_rate_sp={("PLC-2", 0): 45, ("PLC-2", 1): 65, ("PLC-2", 3): 66, ("PLC-2", 4): 44},  # operators: 45 to 65
+        sp_pressure_sp={("PLC-3", 0): 230, ("PLC-3", 2): 231},  # 200 to 230
+        sp_intake_pump_mode={("PLC-1", 0): 2},  # operators do not change it, so it has no range
     )
     outside = {("run", "PLC-2", 1), ("run", "PLC-2", 2), ("run", "PLC-3", 0)}
     writes = {("run", "PLC-1", 3), ("run", "PLC-1", 4)}
@@ -118,6 +121,7 @@ def test_static_rules(monkeypatch):
     assert (rules["Write from an unknown address only"] == flags(snap, *writes)).all()
     assert (rules[PLAN_RULES] == flags(snap, *outside, *writes)).all()
     assert (rules[ANY_COMMAND] == flags(snap, *writes, ("run", "PLC-1", 1))).all()
+    assert (rules[SETPOINT] == flags(snap, ("run", "PLC-2", 3), ("run", "PLC-2", 4), ("run", "PLC-3", 2))).all()
 
 
 def test_persistence_error():

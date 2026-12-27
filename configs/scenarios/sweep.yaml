@@ -1,0 +1,7 @@
+# The base of the sweep runs: one day without attacks and without lost events, so the recorded setpoint is always the
+# real one. The setpoint steps and safe mode phases come from etl/sweep.py. The simulator alone does not make them.
+# Build: python -m etl split sweep sweep_validation
+
+duration: 1d
+
+imperfections: {loss: 0}
