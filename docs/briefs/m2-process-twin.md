@@ -52,7 +52,8 @@ M2 is not the detector for malicious setpoints, because it is told the setpoint.
 | File | Content |
 | --- | --- |
 | `etl/sweep.py`, `etl/splits.py`, `configs/` | Sweep plan and run, the new splits |
-| `models/m2.py` | Everything that serving needs: inputs, prediction, rollout, scores, loading |
+| `models/m2.py` | Everything that serving needs: inputs, prediction, rollout, scores |
+| `models/__init__.py` | Loading of a model file, for M1 and M2 |
 | `evaluation/m2.py` | Errors next to persistence, rollout errors, comparison with the plant physics |
 | `training/m2.py` | Fit, thresholds, results, MLflow |
 | `training/command.py` | The MLflow start and error handling of `training/m1.py`, now shared |

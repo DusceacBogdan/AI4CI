@@ -451,7 +451,8 @@ def check_text(text: str, summary: dict) -> None:
             f"for {lower('1')} of 8 sensors at 1 window ahead, and for {lower('10')} of 8 at 10 windows ahead",
             f"{largest(CHLORINE, '2'):.3f} mg/L off after 2 windows and {largest(CHLORINE, '10'):.3f} mg/L after 10.",
             f"{largest(OUTFLOW, '2'):.2f} L/s of outflow after 2 windows",
-            f"detects {malicious(rules['validation'][baselines.SETPOINT])}, M2 {malicious(validation)}.",
+            f"detects {malicious(rules['validation'][baselines.SETPOINT])}, M2 {malicious(validation)}. On `trial`, the "
+            f"rule detects {malicious(rules['trial'][baselines.SETPOINT])}, M2 {malicious(trial)}. What",
             f"The longest one: {longest('validation')}, {longest('trial')}.",
             f"{flagged('validation')}, {flagged('trial')}.",
             f"On single days: {span([day['false_alarms'] for day in days])} false alarms, and "
@@ -545,7 +546,7 @@ def test_the_command_writes_results_and_an_mlflow_run(snapshots, splits, tmp_pat
         assert again == summary["resampled"][0][split]
     (_, results, _), = given  # and the text for a model that finds no malicious setpoint
     results["m2"]["validation"]["per_type"]["malicious_setpoint"].update(detected=0, median_time_to_detect_s=None)
-    assert "s), M2 0 of 1. What" in readme(*given[0])
+    assert "s), M2 0 of 1. On `trial`" in readme(*given[0])
 
     # A failed upload leaves the old results complete.
     def fail(*_):

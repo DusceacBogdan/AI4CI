@@ -172,7 +172,7 @@ With thresholds for at most {limit} false alarm per simulated day, M2 detects {s
 On `validation`, the prediction error of M2 is lower than that of persistence for {better_first} of {sensors} sensors at {first} window ahead, and for {better_last} of {sensors} at {last} windows ahead. In the comparison with the plant physics, chlorine is at most {chlorine_gap[0]:.3f} mg/L off after {after[0]} windows and {chlorine_gap[1]:.3f} mg/L after {after[1]}.
 
 - **The choice of the alarm sensors uses knowledge of the simulated attacks.** Only chlorine at PLC-2 and pressure at PLC-3 raise an alarm, because each follows a setpoint directly. The residual of a falsified tank level or flow raises no alarm.
-- **M2 does not replace the rule for malicious setpoints.** It is told the setpoint in force, so a dangerous dose with the expected effect is no mismatch. On `validation`, the rule "setpoint in force outside the operator range" detects {rule_malicious}, M2 {malicious}. What M2 can see is a mismatch around the attack: a write that was lost from the log, or the step at its start or end, which happens inside a window while M2 expects the effect of a whole one. A small step can stay hidden, and so can one at the start of a window.
+- **M2 does not replace the rule for malicious setpoints.** It is told the setpoint in force, so a dangerous dose with the expected effect is no mismatch. On `validation`, the rule "setpoint in force outside the operator range" detects {rule_malicious[validation]}, M2 {malicious[validation]}. On `trial`, the rule detects {rule_malicious[trial]}, M2 {malicious[trial]}. What M2 can see is a mismatch around the attack: a write that was lost from the log, or the step at its start or end, which happens inside a window while M2 expects the effect of a whole one. A small step can stay hidden, and so can one at the start of a window.
 - **A false alarm can count once and still last long.** The longest one: {longest[validation]} on `validation`, {longest[trial]} on `trial`. Share of the attack-free windows that are flagged: {shares[validation]} on `validation`, {shares[trial]} on `trial`. An attack during a running false alarm at the same PLC counts as detected, and the alarm then no longer counts as false.
 - **The numbers on `validation` can be optimistic.** The thresholds were chosen on the same runs. The ones on `trial` are not affected by that. The training does not use the test runs.
 - **The false alarms on the two validation splits are one measurement, not two.** Both have the same normal traffic.
@@ -382,12 +382,12 @@ def readme(snapshots: dict[str, Snapshot], summary: dict, drawn: bool) -> str:
             found(r[split]), f"{r[split]['false_alarms_per_day']:.1f}"))] for r in summary["resampled"]]
     return README.format(
         limit=LIMIT, m2=m2["validation"], spoofing=m2["validation"]["per_type"][SPOOFING],
-        malicious=malicious(m2["validation"]), trial=m2["trial"],
+        malicious={split: malicious(m2[split]) for split in FALSE_ALARMS}, trial=m2["trial"],
         trial_spoofing=m2["trial"]["per_type"][SPOOFING], days=len(days),
         rule_spoofing=max(r["per_type"][SPOOFING]["detected"] for r in rules["validation"].values()),
         longest={split: longest(split) for split in FALSE_ALARMS},
         shares={split: shares(split) for split in FALSE_ALARMS},
-        rule_malicious=malicious(rules["validation"][SETPOINT]),
+        rule_malicious={split: malicious(rules[split][SETPOINT]) for split in FALSE_ALARMS},
         m1_spoofing=summary["m1"]["validation"]["per_type"][SPOOFING]["detected"], m1_limit=m1.LIMIT,
         sensors=len(SENSORS), first=HORIZONS[0], last=HORIZONS[-1], better_first=better(HORIZONS[0]),
         better_last=better(HORIZONS[-1]), chlorine_gap=gaps(CHLORINE), outflow_gap=gaps(OUTFLOW), after=AFTER,
