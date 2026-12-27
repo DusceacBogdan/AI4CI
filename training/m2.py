@@ -168,12 +168,12 @@ README = """# M2: process twin
 
 With thresholds for at most {limit} false alarm per simulated day, M2 detects {spoofing[detected]} of {spoofing[attacks]} spoofing attacks on `validation`, at {m2[false_alarms_per_day]:.1f} false alarms per day. The best static rule detects {rule_spoofing} of them and M1 {m1_spoofing}. On the {days} days of `trial`, on which nothing was chosen, M2 detects {trial_spoofing[detected]} of {trial_spoofing[attacks]} at {trial[false_alarms_per_day]:.1f} false alarms per day.
 
-Its error is lower than that of persistence for {better_first} of {sensors} sensors at {first} window ahead, and for {better_last} of {sensors} at {last} windows ahead. In the comparison with the plant physics, chlorine is at most {chlorine_gap[0]:.3f} mg/L off after {after[0]} windows and {chlorine_gap[1]:.3f} mg/L after {after[1]}.
+On `validation`, the prediction error of M2 is lower than that of persistence for {better_first} of {sensors} sensors at {first} window ahead, and for {better_last} of {sensors} at {last} windows ahead. In the comparison with the plant physics, chlorine is at most {chlorine_gap[0]:.3f} mg/L off after {after[0]} windows and {chlorine_gap[1]:.3f} mg/L after {after[1]}.
 
-- **The choice of the alarm sensors uses knowledge of the simulated attacks.** Only chlorine at PLC-2 and pressure at PLC-3 raise an alarm, because each follows a setpoint directly. A falsified tank level or flow would not raise an alarm by M2.
-- **M2 does not replace the rule for malicious setpoints.** It is told the setpoint in force, so a dangerous dose with the expected effect is no mismatch. The rule "setpoint in force outside the operator range" detects {rule_malicious[detected]} of {rule_malicious[attacks]} on `validation`, M2 {malicious[detected]}. What M2 finds is a write that was lost from the log, or the step at the start or end of the attack: it happens inside a window, and M2 expects the effect of a whole one. A small step can stay hidden, and so can one at the start of a window.
+- **The choice of the alarm sensors uses knowledge of the simulated attacks.** Only chlorine at PLC-2 and pressure at PLC-3 raise an alarm, because each follows a setpoint directly. The residual of a falsified tank level or flow raises no alarm.
+- **M2 does not replace the rule for malicious setpoints.** It is told the setpoint in force, so a dangerous dose with the expected effect is no mismatch. The rule "setpoint in force outside the operator range" detects {rule_malicious[detected]} of {rule_malicious[attacks]} on `validation`, M2 {malicious[detected]}. What M2 can see is a mismatch around the attack: a write that was lost from the log, or the step at its start or end, which happens inside a window while M2 expects the effect of a whole one. A small step can stay hidden, and so can one at the start of a window.
 - **A false alarm can count once and still last long.** The longest one: {longest[validation]} on `validation`, {longest[trial]} on `trial`. Share of the attack-free windows that are flagged: {shares[validation]} on `validation`, {shares[trial]} on `trial`. An attack during a running false alarm at the same PLC counts as detected, and the alarm then no longer counts as false.
-- **The numbers on `validation` are optimistic.** The thresholds were chosen on the same runs. The ones on `trial` are not affected by that. The test runs are not used yet.
+- **The numbers on `validation` can be optimistic.** The thresholds were chosen on the same runs. The ones on `trial` are not affected by that. The training does not use the test runs.
 - **The false alarms on the two validation splits are one measurement, not two.** Both have the same normal traffic.
 
 Written by `python -m training.m2`. All numbers are in [summary.json](summary.json). MLflow run: `{mlflow_run}`, experiment `{experiment}`.
@@ -194,7 +194,7 @@ On `validation_known_source`, where reconnaissance and flood come from the addre
 
 ## Other false alarm limits
 
-The threshold of a sensor is the lowest one with at most *k* false alarms on `validation` and at most {max_flagged:.0%} of the attack-free rows of its PLC flagged. *k* is the same for both sensors, and the largest for which both together stay within the limit. The published model has the limit of {limit} per day. In the trials before the build, a limit of 3 found the same spoofing attacks.
+The threshold of a sensor is the lowest one with at most *k* false alarms on `validation` and at most {max_flagged:.0%} of the attack-free rows of its PLC flagged. *k* is the same for both sensors, and the largest for which both together stay within the limit. The published model has the limit of {limit} per day. It was settled in the trials before the build (seeds 41 to 80), where a limit of 3 found the same spoofing attacks. Here, on `validation`, the limit of {limit} finds {spoofing[detected]} of {spoofing[attacks]} and a limit of {highest_limit} finds {highest_spoofing}.
 
 {thresholds}
 
@@ -212,7 +212,7 @@ Nothing was chosen on them. `trial` has the scenario of the test runs: the four 
 
 {trial_table}
 
-On single days: {day_false[0]} to {day_false[1]} false alarms and {day_spoofing[0]} to {day_spoofing[1]} of {per_day} spoofing attacks detected.
+On single days: {day_false} false alarms, and {day_spoofing} of {per_day} spoofing attacks detected.
 
 ## Spread over the training days
 
@@ -322,6 +322,9 @@ def readme(snapshots: dict[str, Snapshot], summary: dict, drawn: bool) -> str:
     m2, rules, limits, physics = (summary[key] for key in ("m2", "static_rules", "at_limits", "against_physics"))
     mae, days = summary["errors"], summary["trial_days"]
 
+    def span(values: list[int]) -> str:
+        return " to ".join(map(str, sorted({min(values), max(values)})))
+
     def longest(split: str) -> str:
         minutes = summary["false_alarms"][split]["longest_min"]
         return f"{minutes:g} minutes" if minutes else "none"
@@ -367,8 +370,6 @@ def readme(snapshots: dict[str, Snapshot], summary: dict, drawn: bool) -> str:
     drawn_again = [[f"random state {r['random_state']}", *numbers(r["thresholds"]), *(
         cell for split in ("validation", "trial") for cell in (
             found(r[split]), f"{r[split]['false_alarms_per_day']:.1f}"))] for r in summary["resampled"]]
-    spoofing_per_day = [day["spoofing"]["detected"] for day in days]
-    false_per_day = [day["false_alarms"] for day in days]
     return README.format(
         limit=LIMIT, m2=m2["validation"], spoofing=m2["validation"]["per_type"][SPOOFING],
         malicious=m2["validation"]["per_type"][MALICIOUS], trial=m2["trial"],
@@ -382,12 +383,14 @@ def readme(snapshots: dict[str, Snapshot], summary: dict, drawn: bool) -> str:
         better_last=better(HORIZONS[-1]), chlorine_gap=gaps(CHLORINE), outflow_gap=gaps(OUTFLOW), after=AFTER,
         mlflow_run=summary["mlflow_run_id"], experiment=EXPERIMENT, sources=source_lines(snapshots),
         validation=next_to_others("validation"), known_source=next_to_others("validation_known_source"),
+        highest_limit=max(LIMITS),
+        highest_spoofing=limits[max(LIMITS)]["validation"]["per_type"][SPOOFING]["detected"],
         max_flagged=MAX_FLAGGED, thresholds=table(
             ["False alarm limit", "Chlorine, PLC-2 (mg/L)", "Pressure, PLC-3 (bar)"],
             [[f"{limit} per day", *numbers(limits[limit]["thresholds"])] for limit in LIMITS]),
         limits_validation=by_limit("validation"), limits_known_source=by_limit("validation_known_source"),
-        trial_table=detection_table({"M2": m2["trial"]}), day_false=(min(false_per_day), max(false_per_day)),
-        day_spoofing=(min(spoofing_per_day), max(spoofing_per_day)), per_day=days[0]["spoofing"]["attacks"],
+        trial_table=detection_table({"M2": m2["trial"]}), day_false=span([day["false_alarms"] for day in days]),
+        day_spoofing=span([day["spoofing"]["detected"] for day in days]), per_day=days[0]["spoofing"]["attacks"],
         spread=table(["Training days", "Threshold chlorine", "Threshold pressure", "Spoofing on `validation`",
                       "False alarms per day", "Spoofing on `trial`", "False alarms per day"],
                      [["as they are (the published model)", *numbers(summary["thresholds"]), *(
