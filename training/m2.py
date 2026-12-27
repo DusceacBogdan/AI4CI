@@ -31,8 +31,8 @@ from evaluation.metrics import (
 from features.windows import FEATURE_VERSION
 from models import load
 from models.m2 import (
-    ALARM_SENSORS, AS_CHANGE, AVERAGED, CHLORINE, INPUTS, INPUTS_OF, SENSOR_COLUMNS, SENSORS, STATE, flag, inputs,
-    plant_windows, score,
+    ALARM_SENSORS, AS_CHANGE, AVERAGED, CHLORINE, GAP_COLUMNS, INPUTS, INPUTS_OF, SENSOR_COLUMNS, SENSORS, STATE, flag,
+    inputs, on_the_line, plant_windows, score,
 )
 from training import m1
 from training.command import publish, run_training
@@ -83,9 +83,13 @@ def fit(snapshots: dict[str, Snapshot], resample: Optional[int] = None) -> dict:
     for i, target in enumerate(STATE):
         value = y[:, i] - x[:, INPUTS.index(target)] if target in AS_CHANGE else y[:, i]
         known, columns = ~np.isnan(value), [INPUTS.index(name) for name in INPUTS_OF[target]]
+        if target == CHLORINE:  # trees copy a line in steps, so they get only what the line leaves over
+            weights = np.linalg.lstsq(x[known][:, GAP_COLUMNS], value[known], rcond=None)[0]
+            value = value - on_the_line(x, weights)
         models[target] = HistGradientBoostingRegressor(**PARAMETERS).fit(x[known][:, columns], value[known])
-    return {"models": models, "inputs": INPUTS_OF, "as_change": AS_CHANGE, "feature_version": FEATURE_VERSION,
-            "training_pairs": len(x), "thresholds": dict.fromkeys(ALARM_SENSORS, inf), "sklearn_version": sklearn.__version__}
+    return {"models": models, "gap_weights": weights, "inputs": INPUTS_OF, "as_change": AS_CHANGE,
+            "feature_version": FEATURE_VERSION, "training_pairs": len(x),
+            "thresholds": dict.fromkeys(ALARM_SENSORS, inf), "sklearn_version": sklearn.__version__}
 
 
 def lowest_thresholds(snapshot: Snapshot, scores: np.ndarray, plc: str, most: int) -> list[float]:
@@ -239,13 +243,13 @@ On `sweep_validation`, where every setpoint is stepped over its full range:
 
 ## Next to the plant physics
 
-The equations of the simulator without noise, with a constant demand, a tank level of 3.2 m and the intake running. M2 first, in brackets the plant.
+The equations of the simulator without noise, with a constant demand and a tank level of 3.2 m at the start. M2 first, in brackets the plant.
 
-Chlorine (mg/L) after a change of the dose from {default_dose} g/h:
+Chlorine (mg/L) after a change of the dose from {default_dose} g/h, with the intake pump running and stopped. In still water, the dose does not move chlorine:
 
 {doses}
 
-After safe mode starts on one PLC, with a dose of {high_dose} g/h before:
+After safe mode starts on one PLC, with a dose of {high_dose} g/h before and the intake running:
 
 {safe_mode}
 
@@ -258,13 +262,14 @@ The largest differences are {chlorine_gap[0]:.3f} mg/L of chlorine and {outflow_
 ## Model
 
 - One gradient boosting model for each of the {sensors} sensors and 3 pumps, {trees} trees each, trained on {windows} pairs of attack-free windows of `train` and `sweep`.
-- Inputs: the state of the window before, the setpoints in force and safe mode in the predicted window and their change, and the dose gap before and after the change. The dose gap is the distance between chlorine and the value that the dose and the flow lead to in the end.
+- Inputs: the state of the window before, the setpoints in force and safe mode in the predicted window and their change, and the dose gap before and after the change. The dose gap is the distance between chlorine and the value that the dose and the flow lead to in the end. It is 0 while the intake pump is off, because chlorine does not move in still water.
+- Chlorine is a straight line on the two gaps, fitted by least squares, plus the trees for what is left over. The trees alone would copy the line in steps. They do not see the dose itself, only the gaps.
 - The models of flow, level, pressure and pumps do not see chlorine, pH or the dosing setpoints, because the dose does not move water. The dosing pump sees its own mode.
 - The sweeps are needed for two reasons. They show doses that operators never use. And no write is lost in them. The plant applies a write that the log misses, so the recorded setpoint keeps its old value and does not fit the sensor until the next write. Spoofing also looks like a lasting mismatch, so M2 must not learn to expect one.
 - Score of a sensor: its residual averaged with its sign over the last {averaged} windows, without the sign.
 - The design was chosen in trials on seeds 41 to 90. The seeds of `trial` were used there only as sweep days, never with attacks.
 - Scoring one window takes {ms[median]:.1f} ms (median of 200 windows, longest {ms[max]:.1f} ms). The plan allows 100 ms per window for the whole trigger.
-- The model file holds the models, the names of their inputs and targets, the feature version, the thresholds, the number of training pairs and the scikit-learn version.
+- The model file holds the models, the line of chlorine, the names of their inputs and targets, the feature version, the thresholds, the number of training pairs and the scikit-learn version.
 """
 
 
@@ -410,8 +415,10 @@ def readme(snapshots: dict[str, Snapshot], summary: dict, drawn: bool) -> str:
         persistence_validation=where_persistence_is_better("validation", HORIZONS),
         errors_sweep=error_table("sweep_validation", SWEEP_HORIZONS),
         persistence_sweep=where_persistence_is_better("sweep_validation", SWEEP_HORIZONS),
-        doses=table(["Dose (g/h)", *(f"after {h} windows" for h in AFTER)],
-                    [[dose, *next_to_plant(result, CHLORINE, 3)] for dose, result in physics["doses"].items()]),
+        doses=table(["Dose (g/h)", *(f"{pump}, after {h} windows" for pump in ("Running", "Stopped") for h in AFTER)],
+                    [[dose, *next_to_plant(result, CHLORINE, 3),
+                      *next_to_plant(physics["doses_intake_stopped"][dose], CHLORINE, 3)]
+                     for dose, result in physics["doses"].items()]),
         safe_mode=table(["PLC in safe mode", *(f"Chlorine (mg/L) after {h} windows" for h in AFTER),
                          *(f"Outflow (L/s) after {h} windows" for h in AFTER)],
                         [[plc, *next_to_plant(result, CHLORINE, 3), *next_to_plant(result, OUTFLOW, 1)]

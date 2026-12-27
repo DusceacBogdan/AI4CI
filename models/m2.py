@@ -1,8 +1,9 @@
 """M2, the process twin: the plant one window ahead (Milestone 2, section 4.1). training/m2.py trains it.
 
 One gradient boosting model per sensor and pump. Each sees the window before the predicted one, and the setpoints in
-force and safe mode in both. The difference to the observed values, the residual, shows a mismatch between commands
-and sensors. Fed with its own predictions, M2 simulates an action several windows ahead.
+force and safe mode in both. For chlorine, a straight line on the dose gaps comes first. The difference to the observed
+values, the residual, shows a mismatch between commands and sensors. Fed with its own predictions, M2 simulates an
+action several windows ahead.
 
 A plant window joins the rows of the three PLCs. Arrays have one row per plant window and the columns STATE or
 SETTINGS.
@@ -27,18 +28,23 @@ SENSOR_COLUMNS = {f"{plc} {sensor}": (plc, sensor)
 SENSORS = tuple(SENSOR_COLUMNS)  # the mean of the window
 PUMPS = tuple(f"{plc} pump_on" for plc in PLCS)  # the last reading of the window
 STATE = SENSORS + PUMPS
-CHLORINE, PH, DOSING_PUMP = "PLC-2 chlorine_mg_l", "PLC-2 ph", "PLC-2 pump_on"
+CHLORINE, PH = "PLC-2 chlorine_mg_l", "PLC-2 ph"
+INTAKE_PUMP, DOSING_PUMP = "PLC-1 pump_on", "PLC-2 pump_on"
 SETTINGS = (*(f"sp_{r.name}" for r in REGISTERS), "safe_mode_any")  # setpoints in force at the end of the window
 
-# The dose gap is the distance between chlorine and the value that the dose and the flow lead to in the end.
+# The dose gap is the distance between chlorine and the value that the dose and the flow lead to in the end. It is 0
+# while the intake pump is off: with no flow, chlorine does not move.
 GAPS = ("dose gap", "dose gap before the change")
 INPUTS = (*STATE, *SETTINGS, *(f"change of {name}" for name in SETTINGS), *GAPS)
+GAP_COLUMNS = [INPUTS.index(name) for name in GAPS]
 DOSING_MODE = ("sp_dosing_pump_mode", "change of sp_dosing_pump_mode")
+DOSE = ("sp_dosing_rate_sp", "change of sp_dosing_rate_sp")
 # The dose does not move water. So only the models of chlorine and pH see these, and the dosing pump sees its own mode.
-CHEMISTRY = {CHLORINE, PH, *DOSING_MODE, "sp_dosing_rate_sp", "change of sp_dosing_rate_sp", *GAPS}
+# Chlorine sees the dose only through the gaps, or a high dose would move it in still water.
+CHEMISTRY = {CHLORINE, PH, *DOSING_MODE, *DOSE, *GAPS}
 INPUTS_OF = {
-    target: tuple(name for name in INPUTS if target in (CHLORINE, PH) or name not in CHEMISTRY
-                  or (target == DOSING_PUMP and name in DOSING_MODE))
+    target: tuple(name for name in INPUTS if name not in CHEMISTRY or target == PH
+                  or (target == CHLORINE and name not in DOSE) or (target == DOSING_PUMP and name in DOSING_MODE))
     for target in STATE}
 # Predicted as the change from the window before. Pressures and pumps jump, so they are predicted as a value.
 AS_CHANGE = tuple(name for name in SENSORS if not name.endswith("pressure_bar"))
@@ -86,12 +92,20 @@ def plant_windows(table: pa.Table) -> PlantWindows:
 
 def inputs(state: np.ndarray, before: np.ndarray, now: np.ndarray) -> np.ndarray:
     """The columns INPUTS, from the state and settings of a window and the settings of the next one."""
+    flowing = state[:, STATE.index(INTAKE_PUMP)] > 0.5  # a rollout can give a part of a pump
+
     def gap(settings: np.ndarray) -> np.ndarray:
         mode, dose, flow = (settings[:, SETTINGS.index(name)]
                             for name in ("sp_dosing_pump_mode", "sp_dosing_rate_sp", "sp_intake_flow_sp"))
-        return mode * (dose / 3.6) / (flow / 10) - state[:, STATE.index(CHLORINE)]  # g/h to mg/s, 0.1 L/s to L/s
+        target = mode * (dose / 3.6) / (flow / 10)  # g/h to mg/s, 0.1 L/s to L/s
+        return np.where(flowing, target - state[:, STATE.index(CHLORINE)], 0)
 
     return np.column_stack([state, now, now - before, gap(now), gap(before)])
+
+
+def on_the_line(x: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """The part of the change of chlorine that is linear in the dose gaps. x: the columns INPUTS."""
+    return (x[:, GAP_COLUMNS] * weights).sum(axis=1)
 
 
 def predict(artifact: dict, state: np.ndarray, before: np.ndarray, now: np.ndarray) -> np.ndarray:
@@ -100,6 +114,8 @@ def predict(artifact: dict, state: np.ndarray, before: np.ndarray, now: np.ndarr
     with threadpool_limits(1, "openmp"):  # for the few rows of one window, threads cost more time than they save
         for target, model in artifact["models"].items():
             y = model.predict(x[:, [INPUTS.index(name) for name in artifact["inputs"][target]]])
+            if target == CHLORINE:
+                y = y + on_the_line(x, artifact["gap_weights"])
             columns.append(y + state[:, STATE.index(target)] if target in artifact["as_change"] else y)
     return np.maximum(np.column_stack(columns), 0)
 

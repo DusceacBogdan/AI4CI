@@ -196,7 +196,7 @@ The baselines are static rules for the detection, persistence for M2 and the maj
 
 M1 is an Isolation Forest on the Modbus features. It learns from windows without attacks. Its alarm threshold comes from the validation runs: searching down from the highest score, it is the last one before 3 false alarms per simulated day are first exceeded.
 
-M2 predicts the sensors and pumps of the whole plant one window ahead, with one gradient boosting model for each. It gets the window before, the setpoints in force and safe mode. It is used in two ways:
+M2 predicts the sensors and pumps of the whole plant one window ahead, with one gradient boosting model for each. For chlorine, a straight line on the distance to the value that the dose leads to comes first. M2 gets the window before, the setpoints in force and safe mode. It is used in two ways:
 
 - **Detection.** The residual of a sensor, averaged over the last 4 windows, shows a mismatch between commands and sensors. Chlorine at PLC-2 and pressure at PLC-3 raise an alarm. Each has its own threshold, chosen on the validation runs: the lowest one with at most *k* false alarms and at most 5% of the attack-free windows of its PLC flagged. *k* is the same for both sensors, and the largest for which both together give at most 1 false alarm per simulated day.
 - **Simulation.** Fed with its own predictions, M2 shows what a setpoint change or safe mode does over the next minutes.

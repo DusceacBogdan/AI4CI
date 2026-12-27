@@ -46,14 +46,14 @@ def errors(artifact: dict, snapshot: Snapshot, horizons: Iterable[int]) -> list[
     return results
 
 
-def physics(dose: int, change: Callable[[Plant], None], steps: int) -> tuple[np.ndarray, np.ndarray]:
+def physics(dose: int, change: Callable[[Plant], None], steps: int, intake_on: bool = True) -> tuple[np.ndarray, np.ndarray]:
     """The states and settings of steps + 1 plant windows, without noise and with a constant demand.
 
     In the first window the plant is settled at this dose. change(plant) happens at the start of the second one.
     """
     parameters = load_config(CONFIG).plant
     plant = Plant(parameters.model_copy(update={"initial_level_m": LEVEL_M}))
-    plant.intake_on = True  # it stays on, because the level is between the start and the stop level
+    plant.intake_on = intake_on  # it stays so, because the level is between the start and the stop level
     plant.setpoints["dosing_rate_sp"] = dose
     plant.chlorine = dose / 3.6 / (plant.setpoints["intake_flow_sp"] / 10)
     states, settings = [], []
@@ -73,18 +73,22 @@ def physics(dose: int, change: Callable[[Plant], None], steps: int) -> tuple[np.
 
 
 def against_physics(artifact: dict) -> dict:
-    """{"doses": {dose: result}, "safe_mode": {PLC: result}}, result: sensor -> windows ahead -> plant and M2.
+    """{"doses": {dose: result}, "doses_intake_stopped": the same, "safe_mode": {PLC: result}}, result: sensor ->
+    windows ahead -> plant and M2.
 
     The dose changes from its default. Safe mode starts after a dose of 200 g/h.
     """
-    def compare(dose: int, change: Callable[[Plant], None], *sensors: str) -> dict:
-        states, settings = physics(dose, change, max(AFTER))
+    def compare(dose: int, change: Callable[[Plant], None], *sensors: str, intake_on: bool = True) -> dict:
+        states, settings = physics(dose, change, max(AFTER), intake_on)
         predicted = rollout(artifact, states[:1], settings[:, np.newaxis])[:, 0]
         return {sensor: {h: {"plant": float(states[h, STATE.index(sensor)]),
                              "m2": float(predicted[h - 1, STATE.index(sensor)])} for h in AFTER} for sensor in sensors}
 
+    def doses(intake_on: bool) -> dict:
+        return {dose: compare(DEFAULT_DOSE, lambda plant: plant.setpoints.update(dosing_rate_sp=dose), CHLORINE,
+                              intake_on=intake_on) for dose in DOSES}
+
     return {
-        "doses": {dose: compare(DEFAULT_DOSE, lambda plant: plant.setpoints.update(dosing_rate_sp=dose), CHLORINE)
-                  for dose in DOSES},
+        "doses": doses(True), "doses_intake_stopped": doses(False),
         "safe_mode": {plc: compare(HIGH_DOSE, lambda plant: plant.enter_safe_mode(plc), CHLORINE, OUTFLOW)
                       for plc in PLCS}}

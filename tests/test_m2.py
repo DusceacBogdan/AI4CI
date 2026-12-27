@@ -26,8 +26,8 @@ from evaluation.m2 import OUTFLOW, against_physics, errors, physics
 from features.windows import FEATURE_VERSION, WINDOW, build_rows
 from models import load
 from models.m2 import (
-    AS_CHANGE, CHEMISTRY, CHLORINE, INPUTS, PH, SENSORS, SETTINGS, STATE, flag, inputs, plant_windows, predict, rollout,
-    score,
+    AS_CHANGE, CHEMISTRY, CHLORINE, DOSE, INPUTS, INTAKE_PUMP, PH, SENSORS, SETTINGS, STATE, flag, inputs,
+    plant_windows, predict, rollout, score,
 )
 from simulator.run import simulate
 from tests.test_attacks import FOUR, ROOT, attack
@@ -67,7 +67,7 @@ def twin(predictions=()) -> dict:
         return Stub(lambda x: function(dict(zip(INPUTS, x.T))))
 
     return {"models": {target: model(target) for target in STATE}, "inputs": dict.fromkeys(STATE, INPUTS),
-            "as_change": AS_CHANGE}
+            "as_change": AS_CHANGE, "gap_weights": np.zeros(2)}
 
 
 # Plant windows and inputs
@@ -116,6 +116,7 @@ def test_windows_of_two_runs_are_no_pair():
 
 def test_the_inputs_have_the_change_of_the_settings_and_the_dose_gap():
     state = np.full((1, 11), 0.4)
+    state[0, STATE.index(INTAKE_PUMP)] = 1
     before = np.array([[float(r.default) for r in REGISTERS] + [0.0]])
     now = before.copy()
     now[0, SETTINGS.index("sp_dosing_rate_sp")] = 126  # g/h, so 35 mg/s into 35 L/s
@@ -127,6 +128,9 @@ def test_the_inputs_have_the_change_of_the_settings_and_the_dose_gap():
     assert row["dose gap before the change"] == pytest.approx(55 / 126 - 0.4)
     now[0, SETTINGS.index("sp_dosing_pump_mode")] = 0
     assert inputs(state, before, now)[0, INPUTS.index("dose gap")] == pytest.approx(-0.4)
+    for pump, gaps in ((0.6, [-0.4, 55 / 126 - 0.4]), (0.5, [0, 0]), (0, [0, 0])):  # rollouts give parts of a pump
+        state[0, STATE.index(INTAKE_PUMP)] = pump
+        assert inputs(state, before, now)[0, -2:] == pytest.approx(gaps)
 
 
 # Prediction
@@ -145,6 +149,19 @@ def test_a_rollout_feeds_back_its_own_prediction_and_uses_the_settings_of_every_
     assert states[:, 0, STATE.index(CHLORINE)].tolist() == [1] * 4
     one = rollout(artifact, windows.state[:4], np.stack([windows.settings[:4], windows.settings[1:]]))
     assert (one[0] == predict(artifact, windows.state[:4], windows.settings[:4], windows.settings[1:])).all()
+
+
+def test_chlorine_follows_the_dose_gaps_and_stands_still_without_flow():
+    # The dose goes from 55 to 200 g/h, that is from 55 / 126 to 200 / 126 mg/L in the end.
+    windows = plant_windows(steady(4, sp_dosing_rate_sp={("PLC-2", i): 200.0 for i in (1, 2, 3)}).table)
+    for pump, expected in ((1.0, [1 + 0.1 * (200 / 126 - 1) + 0.2 * (55 / 126 - 1)]), (0.0, [1.0])):
+        artifact = {**twin({INTAKE_PUMP: lambda x: x[INTAKE_PUMP]}), "gap_weights": np.array([0.1, 0.2])}
+        state = windows.state[:1].copy()
+        state[0, STATE.index(INTAKE_PUMP)] = pump
+        for _ in (2, 3):  # from here on both gaps are the same
+            expected.append(expected[-1] + pump * 0.3 * (200 / 126 - expected[-1]))
+        chlorine = rollout(artifact, state, windows.settings[:, np.newaxis])[:, 0, STATE.index(CHLORINE)]
+        assert chlorine == pytest.approx(expected, abs=1e-12)
 
 
 def test_no_sensor_falls_below_0():
@@ -267,11 +284,27 @@ def test_only_chlorine_and_ph_react_to_the_dose(splits):
         return {name for name, column in zip(STATE, np.abs(change).max(axis=0)) if column > 1e-9}
 
     assert react([CHLORINE, PH]) <= {CHLORINE, PH}
-    assert CHLORINE in react(sp_dosing_rate_sp=200) <= {CHLORINE, PH}
+    assert react(sp_dosing_rate_sp=200) == {CHLORINE, PH}
     assert react(sp_dosing_pump_mode=0) <= {CHLORINE, PH, "PLC-2 pump_on"}
     assert PRESSURE in react(sp_pressure_sp=400)  # the test sees a reaction
+    state[:, STATE.index(INTAKE_PUMP)] = 0  # in still water, no dose moves chlorine
+    expected = predict(artifact, state, before, now)
+    assert CHLORINE not in react(sp_dosing_rate_sp=200) and not set(DOSE) & set(artifact["inputs"][CHLORINE])
     for target in set(STATE) - {CHLORINE, PH, "PLC-2 pump_on"}:
         assert not CHEMISTRY & set(artifact["inputs"][target])
+
+
+def test_the_trees_of_chlorine_learn_only_what_its_line_leaves_over():
+    # Here chlorine follows the line exactly. So nothing is left over, and the rollout meets every value.
+    doses, chlorine = np.random.default_rng(0).integers(0, 201, 60).astype(float), [1.0]
+    for before, now in zip(doses, doses[1:]):
+        chlorine.append(chlorine[-1] + 0.1 * (now / 126 - chlorine[-1]) + 0.2 * (before / 126 - chlorine[-1]))
+    snap = steady(60, sp_dosing_rate_sp={("PLC-2", i): dose for i, dose in enumerate(doses)},
+                  chlorine_mg_l_mean={("PLC-2", i): value for i, value in enumerate(chlorine)})
+    artifact, windows = m2.fit({"train": snap, "sweep": snap}), plant_windows(snap.table)
+    assert artifact["gap_weights"] == pytest.approx([0.1, 0.2])
+    states = rollout(artifact, windows.state[:1], windows.settings[:, np.newaxis])
+    assert states[:, 0, STATE.index(CHLORINE)] == pytest.approx(chlorine[1:])
 
 
 def test_a_training_pair_has_the_settings_of_its_second_window():
@@ -396,8 +429,15 @@ def test_physics_gives_the_window_means_of_the_plant(monkeypatch):
     assert settings[:, SETTINGS.index("safe_mode_any")].tolist() == [0] + [1] * 10
     assert settings[:, SETTINGS.index("sp_dosing_rate_sp")].tolist() == [200] + [55] * 10
 
+    states, _ = physics(55, lambda plant: plant.setpoints.update(dosing_rate_sp=200), 10, intake_on=False)
+    for name in ("PLC-1 inflow_lps", "PLC-2 inflow_lps", INTAKE_PUMP, "PLC-2 pump_on"):  # the pump never starts
+        assert (states[:, STATE.index(name)] == 0).all()
+
     result = against_physics(twin())  # a stub that predicts no change
     assert result["doses"][0][CHLORINE][10] == {"plant": pytest.approx(0, abs=0.01), "m2": pytest.approx(55 / 126)}
+    assert list(result["doses_intake_stopped"]) == list(result["doses"])
+    for still in result["doses_intake_stopped"].values():
+        assert still[CHLORINE] == {h: {who: pytest.approx(55 / 126) for who in ("plant", "m2")} for h in (2, 10)}
     assert result["safe_mode"]["PLC-2"]["PLC-3 outflow_lps"][2] == {"plant": pytest.approx(12.6), "m2": 18}
 
 
@@ -407,7 +447,7 @@ def check_text(text: str, summary: dict) -> None:
     """The headline, the bullets, the persistence sentences and rows of every table have the numbers of the summary."""
     published, m1_result, rules = summary["m2"], summary["m1"], summary["static_rules"]
     validation, trial, days = published["validation"], published["trial"], summary["trial_days"]
-    doses, safe_mode = summary["against_physics"]["doses"], summary["against_physics"]["safe_mode"]
+    doses, still, safe_mode = (summary["against_physics"][k] for k in ("doses", "doses_intake_stopped", "safe_mode"))
     again = summary["resampled"][0]
 
     def spoofing(result, form="{detected} of {attacks}"):
@@ -424,8 +464,8 @@ def check_text(text: str, summary: dict) -> None:
         return sum(r["m2"][h] < r["persistence"][h] for r in summary["errors"]["validation"])
 
     def largest(sensor, h):
-        return max(abs(r[sensor][h]["m2"] - r[sensor][h]["plant"]) for r in [*doses.values(), *safe_mode.values()]
-                   if sensor in r)
+        return max(abs(r[sensor][h]["m2"] - r[sensor][h]["plant"]) for part in (doses, still, safe_mode)
+                   for r in part.values() if sensor in r)
 
     def span(values):
         return " to ".join(map(str, sorted({min(values), max(values)})))
@@ -475,7 +515,8 @@ def check_text(text: str, summary: dict) -> None:
             *(row(r["plc_id"], f"`{r['sensor']}`", *pairs(
                 [{"m2": r["m2"][h], "persistence": r["persistence"][h]} for h in r["m2"]], "m2", "persistence", 4))
               for by_sensor in summary["errors"].values() for r in by_sensor),
-            row("200", *pairs(doses["200"][CHLORINE].values(), "m2", "plant", 3)),
+            row("200", *(cell for part in (doses, still) for cell in pairs(
+                part["200"][CHLORINE].values(), "m2", "plant", 3))),
             row("PLC-2", *pairs(safe_mode["PLC-2"][CHLORINE].values(), "m2", "plant", 3),
                 *pairs(safe_mode["PLC-2"][OUTFLOW].values(), "m2", "plant", 1))):
         assert expected in text
