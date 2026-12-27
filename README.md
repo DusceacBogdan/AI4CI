@@ -198,10 +198,10 @@ M1 is an Isolation Forest on the Modbus features. It learns from windows without
 
 M2 predicts the sensors and pumps of the whole plant one window ahead, with one gradient boosting model for each. It gets the window before, the setpoints in force and safe mode. It is used in two ways:
 
-- **Detection.** The residual of a sensor, averaged over the last 4 windows, shows a mismatch between commands and sensors. Chlorine at PLC-2 and pressure at PLC-3 raise an alarm. Each has its own threshold: the lowest one for which both together give at most 1 false alarm per simulated day on the validation runs.
+- **Detection.** The residual of a sensor, averaged over the last 4 windows, shows a mismatch between commands and sensors. Chlorine at PLC-2 and pressure at PLC-3 raise an alarm. Each has its own threshold, chosen on the validation runs: the lowest one with at most *k* false alarms and at most 5% of the attack-free windows of its PLC flagged. *k* is the same for both sensors, and the largest for which both together give at most 1 false alarm per simulated day.
 - **Simulation.** Fed with its own predictions, M2 shows what a setpoint change or safe mode does over the next minutes.
 
-[`models/m2.py`](models/m2.py) holds everything that serving needs. [`training/m2.py`](training/m2.py) fits the models and chooses the thresholds, [`evaluation/m2.py`](evaluation/m2.py) measures the prediction errors.
+[`models/m2.py`](models/m2.py) holds what serving needs, next to the shared `load()` in [`models`](models/__init__.py). [`training/m2.py`](training/m2.py) fits the models and chooses the thresholds, [`evaluation/m2.py`](evaluation/m2.py) measures the prediction errors.
 
 Both trainings log parameters, metrics and the model file to MLflow at `http://localhost:5001`, in the experiments `m1` and `m2`. `MLFLOW_PORT` changes the port and `MLFLOW_TRACKING_URI` the whole address. A user and a password belong in `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD`, not in the address. The chart needs matplotlib: `pip install -e ".[notebook]"`.
 

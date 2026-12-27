@@ -20,7 +20,6 @@ from threadpoolctl import threadpool_limits
 from common.registers import REGISTERS
 from common.schemas import PLC_FOR_STAGE, STAGE_FIELDS
 from features.windows import WINDOW
-from models import load  # noqa: F401  (serving takes everything from this module)
 
 PLCS = tuple(sorted(PLC_FOR_STAGE.values()))
 SENSOR_COLUMNS = {f"{plc} {sensor}": (plc, sensor)

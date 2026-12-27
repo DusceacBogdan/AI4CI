@@ -14,7 +14,6 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
-import models.m2 as serving
 import training.m1 as m1
 import training.m2 as m2
 from common.reference import load_reference
@@ -25,6 +24,7 @@ from etl.sweep import run_sweep
 from evaluation import baselines
 from evaluation.m2 import OUTFLOW, against_physics, errors, physics
 from features.windows import FEATURE_VERSION, WINDOW, build_rows
+from models import load
 from models.m2 import (
     AS_CHANGE, CHEMISTRY, CHLORINE, INPUTS, PH, SENSORS, SETTINGS, STATE, flag, inputs, plant_windows, predict, rollout,
     score,
@@ -234,7 +234,7 @@ def test_the_same_training_gives_the_same_scores(splits, tmp_path):
     assert not np.array_equal(again[0], scores, equal_nan=True)
 
     joblib.dump(first, tmp_path / "m2.joblib")
-    loaded = serving.load(tmp_path / "m2.joblib")
+    loaded = load(tmp_path / "m2.joblib")
     assert loaded["feature_version"] == FEATURE_VERSION and loaded["sklearn_version"]
     assert loaded["thresholds"] == {CHLORINE: inf, PRESSURE: inf}
     # 5 windows of the 3 PLCs, as the online trigger holds them, give the score of the last one. So do fewer windows.
@@ -245,7 +245,7 @@ def test_the_same_training_gives_the_same_scores(splits, tmp_path):
 
     joblib.dump({**first, "feature_version": 0}, tmp_path / "old.joblib")
     with pytest.raises(ValueError, match="needs feature version 0"):
-        serving.load(tmp_path / "old.joblib")
+        load(tmp_path / "old.joblib")
 
 
 def test_only_chlorine_and_ph_react_to_the_dose(splits):
@@ -522,7 +522,8 @@ def test_the_command_writes_results_and_an_mlflow_run(snapshots, splits, tmp_pat
     run = client.get_run(summary["mlflow_run_id"])
     assert client.get_experiment(run.info.experiment_id).name == "m2" and run.info.status == "FINISHED"
     assert run.data.params["sweep_seeds"] == "[43, 44]"
-    artifact = serving.load(client.download_artifacts(run.info.run_id, "model/m2.joblib", str(tmp_path)))
+    assert run.data.params["training_pairs"] == str(len(m2.training_pairs(splits)[0]))
+    artifact = load(client.download_artifacts(run.info.run_id, "model/m2.joblib", str(tmp_path)))
     found = flag(score(artifact, splits["trial"].table), artifact["thresholds"])
     assert baselines.detection_metrics(splits["trial"], found) == summary["m2"]["trial"]
     assert m2.false_alarm_size(splits["trial"], found) == summary["false_alarms"]["trial"]

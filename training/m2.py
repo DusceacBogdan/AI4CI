@@ -29,8 +29,9 @@ from evaluation.metrics import (
     alarm_columns, count_alarms, detection_metrics, longest_false_alarm_min, simulated_days,
 )
 from features.windows import FEATURE_VERSION
+from models import load
 from models.m2 import (
-    ALARM_SENSORS, AS_CHANGE, AVERAGED, CHLORINE, INPUTS, INPUTS_OF, SENSOR_COLUMNS, SENSORS, STATE, flag, inputs, load,
+    ALARM_SENSORS, AS_CHANGE, AVERAGED, CHLORINE, INPUTS, INPUTS_OF, SENSOR_COLUMNS, SENSORS, STATE, flag, inputs,
     plant_windows, score,
 )
 from training import m1
@@ -84,7 +85,7 @@ def fit(snapshots: dict[str, Snapshot], resample: Optional[int] = None) -> dict:
         known, columns = ~np.isnan(value), [INPUTS.index(name) for name in INPUTS_OF[target]]
         models[target] = HistGradientBoostingRegressor(**PARAMETERS).fit(x[known][:, columns], value[known])
     return {"models": models, "inputs": INPUTS_OF, "as_change": AS_CHANGE, "feature_version": FEATURE_VERSION,
-            "thresholds": dict.fromkeys(ALARM_SENSORS, inf), "sklearn_version": sklearn.__version__}
+            "training_pairs": len(x), "thresholds": dict.fromkeys(ALARM_SENSORS, inf), "sklearn_version": sklearn.__version__}
 
 
 def lowest_thresholds(snapshot: Snapshot, scores: np.ndarray, plc: str, most: int) -> list[float]:
@@ -263,7 +264,7 @@ The largest differences are {chlorine_gap[0]:.3f} mg/L of chlorine and {outflow_
 - Score of a sensor: its residual averaged with its sign over the last {averaged} windows, without the sign.
 - The design was chosen in trials on seeds 41 to 90. The seeds of `trial` were used there only as sweep days, never with attacks.
 - Scoring one window takes {ms[median]:.1f} ms (median of 200 windows, longest {ms[max]:.1f} ms). The plan allows 100 ms per window for the whole trigger.
-- The model file holds the models, the names of their inputs and targets, the feature version, the thresholds and the scikit-learn version.
+- The model file holds the models, the names of their inputs and targets, the feature version, the thresholds, the number of training pairs and the scikit-learn version.
 """
 
 
@@ -289,7 +290,7 @@ def train(snapshots: dict[str, Snapshot], out: Path) -> dict:
             **PARAMETERS, "feature_version": FEATURE_VERSION, "sklearn_version": artifact["sklearn_version"],
             "alarm_sensors": ",".join(ALARM_SENSORS), "max_false_alarms_per_day": LIMIT,
             "max_flagged_share": MAX_FLAGGED, "averaged_windows": AVERAGED,
-            "training_pairs": len(training_pairs(snapshots)[0]),
+            "training_pairs": artifact["training_pairs"],
         }
         summary = {
             "mlflow_run_id": run.info.run_id, "parameters": parameters, "thresholds": finite(artifact["thresholds"]),
