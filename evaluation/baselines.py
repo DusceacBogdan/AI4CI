@@ -17,7 +17,7 @@ from sklearn.metrics import confusion_matrix, f1_score
 
 from common.registers import REGISTERS
 from common.schemas import PLC_FOR_STAGE, STAGE_FIELDS, AttackType
-from etl.snapshots import NORMAL, Snapshot, attack_free, load_snapshot
+from etl.snapshots import MANIFEST, NORMAL, Snapshot, attack_free, load_snapshot
 from etl.splits import CONFIG
 from evaluation.metrics import detection_metrics
 from features.windows import WINDOW
@@ -25,6 +25,7 @@ from simulator.config import load_config
 
 SNAPSHOTS, OUT = Path("data/snapshots"), Path("docs/results/baselines")
 SNAPSHOT_NAMES = ("train", "validation", "validation_known_source")
+SOURCE = ("seeds", "rows", "rows_per_label", "feature_version", "git_commit", "git_dirty")  # of a manifest
 CLASSES = (NORMAL, *(kind.value for kind in AttackType))
 HORIZONS = (1, 2, 10)  # windows
 PLAN_RULES = "Plan: outside the safe band or write from an unknown address"
@@ -39,6 +40,8 @@ def load_snapshots(folder: Path, names: Iterable[str] = SNAPSHOT_NAMES) -> dict[
         for name, snapshot in snapshots.items():
             if snapshot.manifest.get("split") != name:  # e.g. a stored run with this id
                 raise ValueError(f"{folder / name} is not the snapshot of the split {name}")
+            if missing := {*SOURCE, "run_ids"} - set(snapshot.manifest):  # a stored run has no seeds, so not earlier
+                raise ValueError(f"{folder / name / MANIFEST} lacks {', '.join(sorted(missing))}")
     except ValueError as exc:
         raise ValueError(f"{exc}. Build the snapshots with python -m etl split {' '.join(names)}") from None
     return snapshots
@@ -130,8 +133,7 @@ def detection_table(results: dict[str, dict]) -> str:
 
 def sources(snapshots: dict[str, Snapshot]) -> dict[str, dict]:
     """Where the snapshots come from, without the long parts of the manifest."""
-    return {name: {key: s.manifest[key] for key in ("seeds", "rows", "rows_per_label", "feature_version", "git_commit",
-                                                    "git_dirty")} for name, s in snapshots.items()}
+    return {name: {key: s.manifest[key] for key in SOURCE} for name, s in snapshots.items()}
 
 
 def source_lines(snapshots: dict[str, Snapshot]) -> str:

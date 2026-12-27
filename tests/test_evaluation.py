@@ -177,13 +177,29 @@ def test_a_missing_snapshot_is_a_one_line_error_with_the_command(tmp_path, monke
 def test_a_stored_run_in_the_place_of_a_split_is_a_one_line_error(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(baselines, "SNAPSHOTS", tmp_path)
     for name in baselines.SNAPSHOT_NAMES:
-        source = {"run_ids": [name]} if name == "validation" else {"split": name, "run_ids": ["run"]}
+        source = {"run_ids": [name]} if name == "validation" else {"split": name, "seeds": [1], "run_ids": ["run"]}
         write_snapshot(tmp_path / name, snapshot(windows=1).table, [], source)
     with pytest.raises(SystemExit) as exit_info:
         main([])
     err = capsys.readouterr().err
     assert exit_info.value.code == 2 and err.count("\n") == 1
     assert "validation is not the snapshot of the split validation" in err
+
+
+@pytest.mark.parametrize("key", ["seeds", "git_commit", "run_ids"])
+def test_a_manifest_that_lacks_a_key_is_a_one_line_error_before_any_work(tmp_path, monkeypatch, capsys, key):
+    monkeypatch.setattr(baselines, "SNAPSHOTS", tmp_path)
+    for name in baselines.SNAPSHOT_NAMES:
+        source = {"split": name, "seeds": [1], "run_ids": ["run"]}
+        write_snapshot(tmp_path / name, snapshot(windows=1).table, [], source)
+    assert list(baselines.load_snapshots(tmp_path)) == list(baselines.SNAPSHOT_NAMES)
+    path = tmp_path / "validation/manifest.json"
+    path.write_text(json.dumps({k: v for k, v in json.loads(path.read_text()).items() if k != key}))
+    monkeypatch.setattr(baselines, "evaluate", lambda *_: pytest.fail("the work has started"))
+    with pytest.raises(SystemExit) as exit_info:
+        main([])
+    err = capsys.readouterr().err
+    assert exit_info.value.code == 2 and err.count("\n") == 1 and f"validation/manifest.json lacks {key}" in err
 
 
 def test_ctrl_c_exits_with_130(monkeypatch, capsys):
