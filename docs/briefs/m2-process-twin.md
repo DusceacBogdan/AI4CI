@@ -23,14 +23,14 @@ M2 predicts one window from the window before it. One gradient boosting model pe
 | The change of each of them | the predicted window minus the window before: the commands of the window |
 | The dose gap, before and after the change | dose / flow setpoint, minus the current chlorine. 0 while the intake pump is off |
 
-The dose gap is the distance between chlorine and the value that the dose and the flow lead to in the end. With no flow, the water in the dosing line stands still and chlorine does not move.
+The dose gap is the distance between chlorine and the value that the dose and the flow lead to in the end. With no flow, the water in the dosing line stands still and chlorine does not move, so M2 leaves it unchanged while the pump is off.
 
-The chlorine model is a straight line on the two gaps, fitted by least squares, plus boosted trees for what is left over. It does not see the dose itself. For the plant's first-order lag, the change of a window mean is exactly linear in the two gaps.
+While it runs, the chlorine model is a straight line on the two gaps, fitted by least squares, plus boosted trees for what is left over. It does not see the dose itself. For the plant's first-order lag, the change of a window mean is exactly linear in the two gaps.
 
 | Decision | Trial result |
 | --- | --- |
 | Use the dose gap | The weakest of 40 spoofing attacks has a residual of 0.028 mg/L with it and 0.021 without, and 99.9% of the normal windows stay below 0.006 and 0.008 (trained on sweeps only) |
-| The gap is 0 while the intake is off, and the chlorine model does not see the dose | Without this, the rollout lets a high dose move chlorine in still water. From recorded starts with a stopped intake and dose 200, it was up to 0.62 and 0.90 mg/L off after 10 windows (two sets of sweep days). Now at most 0.024 (four sets) |
+| Chlorine is unchanged while the intake is off, and its model does not see the dose | Without this, the rollout lets a high dose move chlorine in still water. From recorded starts with a stopped intake and dose 200, it was up to 0.62 and 0.90 mg/L off after 10 windows (two sets of sweep days). With only the gap set to 0, small errors of the trees still add up: at most 0.024 from normal starts (four sets), but 0.60 from a start at 3.5 mg/L |
 | Fit a line on the gaps before the trees | Trees copy a line in steps. Largest error 2 windows after a dose change: 0.13 to 0.21 mg/L with trees alone, 0.005 to 0.010 with the line (four sets) |
 | Train on `train` and the sweeps, not on `train` alone | The plant applies a write that the log misses. So the recorded setpoint keeps its old value and does not fit the sensor until the next write. Spoofing also looks like a lasting mismatch. With sweeps that covered the operator range thinly and no dose gap, M2 learned to expect it and found 0 to 1 of 40 spoofing attacks |
 | Flow, level, pressure and pump models do not see chlorine, pH or the dosing setpoints | The dose does not move water. One model predicted 29 L/s of inflow after a dose of 200 g/h, the plant gives 35 |

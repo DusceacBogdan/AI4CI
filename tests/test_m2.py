@@ -155,12 +155,13 @@ def test_a_rollout_feeds_back_its_own_prediction_and_uses_the_settings_of_every_
 def test_chlorine_follows_the_dose_gaps_and_stands_still_without_flow():
     # The dose goes from 55 to 200 g/h, that is from 55 / 126 to 200 / 126 mg/L in the end.
     windows = plant_windows(steady(4, sp_dosing_rate_sp={("PLC-2", i): 200.0 for i in (1, 2, 3)}).table)
-    for pump, expected in ((1.0, [1 + 0.1 * (200 / 126 - 1) + 0.2 * (55 / 126 - 1)]), (0.0, [1.0])):
-        artifact = {**twin({INTAKE_PUMP: lambda x: x[INTAKE_PUMP]}), "gap_weights": np.array([0.1, 0.2])}
+    for pump, expected in ((1.0, [1 + 0.1 * (200 / 126 - 1) + 0.2 * (55 / 126 - 1) + 0.01]), (0.0, [1.0])):
+        trees = twin({INTAKE_PUMP: lambda x: x[INTAKE_PUMP], CHLORINE: lambda x: x[CHLORINE] * 0 + 0.01})
+        artifact = {**trees, "gap_weights": np.array([0.1, 0.2])}
         state = windows.state[:1].copy()
         state[0, STATE.index(INTAKE_PUMP)] = pump
         for _ in (2, 3):  # from here on both gaps are the same
-            expected.append(expected[-1] + pump * 0.3 * (200 / 126 - expected[-1]))
+            expected.append(expected[-1] + pump * (0.3 * (200 / 126 - expected[-1]) + 0.01))
         chlorine = rollout(artifact, state, windows.settings[:, np.newaxis])[:, 0, STATE.index(CHLORINE)]
         assert chlorine == pytest.approx(expected, abs=1e-12)
 

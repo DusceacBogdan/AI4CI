@@ -90,15 +90,17 @@ def plant_windows(table: pa.Table) -> PlantWindows:
         np.column_stack([*(column(r.plc, f"sp_{r.name}") for r in REGISTERS), column(PLCS[0], "safe_mode_any")]), rows)
 
 
+def flowing(state: np.ndarray) -> np.ndarray:
+    return state[:, STATE.index(INTAKE_PUMP)] > 0.5  # a rollout can give a part of a pump
+
+
 def inputs(state: np.ndarray, before: np.ndarray, now: np.ndarray) -> np.ndarray:
     """The columns INPUTS, from the state and settings of a window and the settings of the next one."""
-    flowing = state[:, STATE.index(INTAKE_PUMP)] > 0.5  # a rollout can give a part of a pump
-
     def gap(settings: np.ndarray) -> np.ndarray:
         mode, dose, flow = (settings[:, SETTINGS.index(name)]
                             for name in ("sp_dosing_pump_mode", "sp_dosing_rate_sp", "sp_intake_flow_sp"))
         target = mode * (dose / 3.6) / (flow / 10)  # g/h to mg/s, 0.1 L/s to L/s
-        return np.where(flowing, target - state[:, STATE.index(CHLORINE)], 0)
+        return np.where(flowing(state), target - state[:, STATE.index(CHLORINE)], 0)
 
     return np.column_stack([state, now, now - before, gap(now), gap(before)])
 
@@ -114,8 +116,8 @@ def predict(artifact: dict, state: np.ndarray, before: np.ndarray, now: np.ndarr
     with threadpool_limits(1, "openmp"):  # for the few rows of one window, threads cost more time than they save
         for target, model in artifact["models"].items():
             y = model.predict(x[:, [INPUTS.index(name) for name in artifact["inputs"][target]]])
-            if target == CHLORINE:
-                y = y + on_the_line(x, artifact["gap_weights"])
+            if target == CHLORINE:  # exactly 0 in still water, or small errors of the trees add up in a rollout
+                y = np.where(flowing(state), y + on_the_line(x, artifact["gap_weights"]), 0)
             columns.append(y + state[:, STATE.index(target)] if target in artifact["as_change"] else y)
     return np.maximum(np.column_stack(columns), 0)
 

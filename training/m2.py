@@ -262,8 +262,8 @@ The largest differences are {chlorine_gap[0]:.3f} mg/L of chlorine and {outflow_
 ## Model
 
 - One gradient boosting model for each of the {sensors} sensors and 3 pumps, {trees} trees each, trained on {windows} pairs of attack-free windows of `train` and `sweep`.
-- Inputs: the state of the window before, the setpoints in force and safe mode in the predicted window and their change, and the dose gap before and after the change. The dose gap is the distance between chlorine and the value that the dose and the flow lead to in the end. It is 0 while the intake pump is off, because chlorine does not move in still water.
-- Chlorine is a straight line on the two gaps, fitted by least squares, plus the trees for what is left over. The trees alone would copy the line in steps. They do not see the dose itself, only the gaps.
+- Inputs: the state of the window before, the setpoints in force and safe mode in the predicted window and their change, and the dose gap before and after the change. The dose gap is the distance between chlorine and the value that the dose and the flow lead to in the end.
+- Chlorine stays unchanged while the intake pump is off, because it does not move in still water. While the pump runs, it is a straight line on the two gaps, fitted by least squares, plus the trees for what is left over. The trees alone would copy the line in steps. They do not see the dose itself, only the gaps.
 - The models of flow, level, pressure and pumps do not see chlorine, pH or the dosing setpoints, because the dose does not move water. The dosing pump sees its own mode.
 - The sweeps are needed for two reasons. They show doses that operators never use. And no write is lost in them. The plant applies a write that the log misses, so the recorded setpoint keeps its old value and does not fit the sensor until the next write. Spoofing also looks like a lasting mismatch, so M2 must not learn to expect one.
 - Score of a sensor: its residual averaged with its sign over the last {averaged} windows, without the sign.
