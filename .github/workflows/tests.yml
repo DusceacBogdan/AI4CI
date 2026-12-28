@@ -5,15 +5,23 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   unit-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.14"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
-      - run: pip install -e ".[dev]"
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -e ".[dev]" -c constraints.txt
       - name: Start Redis and TimescaleDB for the integration tests
         run: |
           cp .env.example .env
@@ -21,10 +29,3 @@ jobs:
           # The health check already passes while the init scripts run. TCP connections only work after them.
           timeout 60 sh -c 'until docker compose exec -T timescaledb pg_isready -q -h 127.0.0.1; do sleep 1; done'
       - run: pytest -q -rs
-
-  compose-config:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: cp .env.example .env
-      - run: docker compose config --quiet

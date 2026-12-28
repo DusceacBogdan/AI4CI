@@ -23,7 +23,7 @@ All project documents live in [`docs/`](docs/README.md).
 
 ## Quick start
 
-Requirements: Docker with Docker Compose, and Python 3.10 or newer.
+Requirements: Docker with Docker Compose, and Python 3.11 or newer.
 
 ```bash
 # 1. Infrastructure: Redis, TimescaleDB and MLflow
@@ -33,7 +33,7 @@ docker compose ps             # all three services should report "healthy"
 
 # 2. Python code and tests
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[dev]" -c constraints.txt   # the versions that CI tests
 pytest
 ```
 
@@ -203,7 +203,7 @@ M2 predicts the sensors and pumps of the whole plant one window ahead, with one 
 
 [`models/m2.py`](models/m2.py) holds what serving needs, next to the shared `load()` in [`models`](models/__init__.py). [`training/m2.py`](training/m2.py) fits the models and chooses the thresholds, [`evaluation/m2.py`](evaluation/m2.py) measures the prediction errors.
 
-Both trainings log parameters, metrics and the model file to MLflow at `http://localhost:5001`, in the experiments `m1` and `m2`. `MLFLOW_PORT` changes the port and `MLFLOW_TRACKING_URI` the whole address. A user and a password belong in `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD`, not in the address. The chart needs matplotlib: `pip install -e ".[notebook]"`.
+Both trainings log parameters, metrics and the model file to MLflow at `http://localhost:5001`, in the experiments `m1` and `m2`. `MLFLOW_PORT` changes the port and `MLFLOW_TRACKING_URI` the whole address. A user and a password belong in `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD`, not in the address. The chart needs matplotlib: `pip install -e ".[notebook]" -c constraints.txt`.
 
 ## Repository layout
 
