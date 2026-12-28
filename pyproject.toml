@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "ai4ci-water-plant"
 version = "0.1.0"
 description = "Attack detection and response for a simulated water treatment plant"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",
     "mlflow-skinny>=2.19,<3",  # the server in docker-compose.yml is 2.19

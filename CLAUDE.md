@@ -4,7 +4,7 @@ Attack detection and response for a simulated water treatment plant. `docs/miles
 
 ## Environment
 
-- Python is `.venv/bin/python` (3.14). CI runs 3.11 and `requires-python` is 3.10, so use no newer syntax or library features.
+- Python is `.venv/bin/python` (3.14). CI runs 3.11 and 3.14, so use no syntax or library feature newer than 3.11. `constraints.txt` pins all packages: after changing a dependency, rebuild it with the command in its header.
 - The repository path contains a space. Quote it.
 - Full test suite: `.venv/bin/python -m pytest -q -rs`. Integration tests need Redis and TimescaleDB, and skip without them. A run with skips is not a full pass: say what was skipped.
 - Only one test run at a time may include the integration tests, because runs delete each other's data in Redis. Put `TIMESCALE_PORT=1` in front of the command to skip them. During review, the tester runs them.
