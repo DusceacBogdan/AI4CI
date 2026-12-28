@@ -30,6 +30,8 @@ Attack detection and response for a simulated water treatment plant. `docs/miles
 
 1. **One session per work item.** Name the item ("offline ETL", "M1"), never "week N", also in branches, commits and new files.
 2. **Brief.** Create a branch named after the item. Settle the design, write it to `docs/briefs/<item>.md` with measurable acceptance checks, and commit it. Do not repeat the rules of this file in it.
+   - Each acceptance check names the plant states it must hold in (pump on and off, safe mode, lost events) and one wrong implementation that it must catch.
+   - Agent prompts point to the brief and add only paths, limits and the report format. A missing design detail goes into the brief, not into the prompt.
 3. **Implement** on that branch. When the suite passes, commit locally. No approval is needed for local commits on a work branch.
 4. **Review and test** that commit with two separate agents, each in its own worktree: `git worktree add --detach <scratchpad>/<name> <hash>`, removed afterwards. Do not use the `isolation` option of the Agent tool: it starts from `origin/main`, without your local commit. Give each agent the worktree path and tell it to `cd` there in every command and to edit nothing in the main checkout, because its shell starts there. Give it the code and the brief, not your conclusions. Scratch files go to the scratchpad, never into the repository.
 5. **Fix** as soon as the first report is in, without waiting for the slower agent. Confirm each finding in the code, then have the implementer fix it. Commit after each fix, so a usage limit cannot leave a half-done pass. At the end run the full suite and check the result yourself before reporting.
