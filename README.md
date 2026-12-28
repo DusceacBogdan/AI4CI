@@ -19,6 +19,7 @@ All project documents live in [`docs/`](docs/README.md).
 - Week 3: [each attack plotted in both streams](docs/results/week-3-attacks.ipynb) (notebook)
 - [Baselines](docs/results/baselines/README.md): static rules, persistence and majority class on the validation runs
 - [M1](docs/results/m1/README.md): the network anomaly detector next to the static rules
+- [M2](docs/results/m2/README.md): the process twin, its detection of spoofing and its prediction errors
 
 ## Quick start
 
@@ -139,6 +140,7 @@ The offline ETL builds snapshots: folders with labelled feature rows for trainin
 
 ```bash
 python -m etl split train validation validation_known_source    # about 20 s, writes data/snapshots/<split>/
+python -m etl split sweep sweep_validation trial                # about 20 s, for M2
 
 set -a; source .env; set +a
 python -m etl run RUN_ID                                        # a run that ingestion stored, writes data/snapshots/RUN_ID/
@@ -146,13 +148,24 @@ python -m etl run RUN_ID                                        # a run that ing
 
 `split` simulates the runs of a split in [`configs/splits.yaml`](configs/splits.yaml). It needs no Docker service. Do not build the split `test` before the final check of a finished model.
 
+| Split | Seeds | Use |
+| --- | --- | --- |
+| `train` | 1 to 20 | Training of all models |
+| `validation`, `validation_known_source` | 21 to 25 | Thresholds and comparison of the detectors |
+| `sweep` | 101 to 108 | Training of M2 only |
+| `sweep_validation` | 109 and 110 | Errors of the M2 rollouts |
+| `trial` | 81 to 99 | Measures the finished M2 on days like the test runs. Nothing is chosen on it |
+| `test` | 26 to 35 | Final check |
+
+A sweep is a day without attacks and without lost events. Every register is written again after 5 to 15 minutes, often far outside the operator range, and safe mode is switched on and off. [`etl/sweep.py`](etl/sweep.py) makes these changes, always at the start of a window. The run id is that of the simulator settings, so it does not tell a sweep from a plain run of the same scenario. The key `sweep` in the manifest does.
+
 `run` reads all stored events of a run, late ones included, and the labels from the attack registry. It connects as `etl_role` and writes nothing to the database. It computes the features again and prints how many values differ from the ones ingestion stored. Late events are the reason for a difference: ingestion had already closed their window. A run without late events must show 0.
 
 | File of a snapshot | Contents |
 | --- | --- |
 | `windows.parquet` | One row per run, PLC and window: the features, `label` (`normal` or the attack type) and `attack_id`. Features that a PLC does not have are null |
 | `attacks.jsonl` | The labels, as the simulator writes them |
-| `manifest.json` | Seeds, run ids, the complete simulator config, the feature version, rows per label and the git commit. For a stored run: the comparison with the online features instead of seeds and config |
+| `manifest.json` | Seeds, run ids, whether the runs are sweeps, the complete simulator config, the feature version, rows per label and the git commit. For a stored run: the comparison with the online features instead of seeds and config |
 
 A row gets the label of an attack if the PLC is its target and the window overlaps the attack. Training on normal data also leaves out the windows that start within 5 minutes after an attack on the same PLC, because chlorine needs that long to settle.
 
@@ -169,18 +182,28 @@ python -m etl replay --run-id RUN_ID --redis redis://localhost:6379/0 --as again
 - Labels are not copied. A snapshot of a replayed run labels every row `normal`, so do not train on it.
 - The new run id must differ from the old one. Otherwise ingestion drops everything as duplicates. A folder without `attacks.jsonl` does not tell its run id, so nothing warns you there.
 
-### Baselines and M1
+### Baselines, M1 and M2
 
-Both commands read the three snapshots from above.
+The first two commands read `train` and the two validation splits. M2 needs all splits from above except `test`.
 
 ```bash
 python -m evaluation.baselines    # writes docs/results/baselines/
 python -m training.m1             # writes docs/results/m1/ and an MLflow run
+python -m training.m2             # writes docs/results/m2/ and an MLflow run, about 2 minutes
 ```
 
 The baselines are static rules for the detection, persistence for M2 and the majority class for M3. Detection is measured per attack and per alarm, never per window. [`evaluation/metrics.py`](evaluation/metrics.py) defines the terms.
 
-M1 is an Isolation Forest on the Modbus features. It learns from windows without attacks. Its alarm threshold comes from the validation runs: searching down from the highest score, it is the last one before 3 false alarms per simulated day are first exceeded. The training logs parameters, metrics and the model file to the experiment `m1` in MLflow at `http://localhost:5001`. `MLFLOW_PORT` changes the port and `MLFLOW_TRACKING_URI` the whole address. A user and a password belong in `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD`, not in the address. The chart needs matplotlib: `pip install -e ".[notebook]"`.
+M1 is an Isolation Forest on the Modbus features. It learns from windows without attacks. Its alarm threshold comes from the validation runs: searching down from the highest score, it is the last one before 3 false alarms per simulated day are first exceeded.
+
+M2 predicts the sensors and pumps of the whole plant one window ahead, with one gradient boosting model for each. For chlorine, a straight line on the distance to the value that the dose leads to comes first. M2 gets the window before, the setpoints in force and safe mode. It is used in two ways:
+
+- **Detection.** The residual of a sensor, averaged over the last 4 windows, shows a mismatch between commands and sensors. Chlorine at PLC-2 and pressure at PLC-3 raise an alarm. Each has its own threshold, chosen on the validation runs: the lowest one with at most *k* false alarms and at most 5% of the attack-free windows of its PLC flagged. *k* is the same for both sensors, and the largest for which both together give at most 1 false alarm per simulated day.
+- **Simulation.** Fed with its own predictions, M2 shows what a setpoint change or safe mode does over the next minutes.
+
+[`models/m2.py`](models/m2.py) holds what serving needs, next to the shared `load()` in [`models`](models/__init__.py). [`training/m2.py`](training/m2.py) fits the models and chooses the thresholds, [`evaluation/m2.py`](evaluation/m2.py) measures the prediction errors.
+
+Both trainings log parameters, metrics and the model file to MLflow at `http://localhost:5001`, in the experiments `m1` and `m2`. `MLFLOW_PORT` changes the port and `MLFLOW_TRACKING_URI` the whole address. A user and a password belong in `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD`, not in the address. The chart needs matplotlib: `pip install -e ".[notebook]"`.
 
 ## Repository layout
 
@@ -191,10 +214,10 @@ M1 is an Isolation Forest on the Modbus features. It learns from windows without
 | `ingestion/` | Validator, deduplication, quarantine, window builder |
 | `features/` | Feature code shared by online and offline processing |
 | `models/`, `training/` | Model server and training scripts |
-| `etl/` | Offline ETL: snapshots of simulated and stored runs, event replay |
+| `etl/` | Offline ETL: snapshots of simulated and stored runs, sweep runs, event replay |
 | `decision/` | MCP server, decision policies, guardrails |
 | `ui/` | Backend API and operator UI |
-| `evaluation/` | Scenario suite, metrics and baselines |
+| `evaluation/` | Scenario suite, metrics, baselines and prediction errors |
 | `db/init/` | Database schema and roles |
 | `configs/` | Simulator, scenarios and data splits |
 | `tests/` | Unit tests, and integration tests that are skipped when the Docker services are not running |

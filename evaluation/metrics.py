@@ -35,18 +35,34 @@ def alarm_columns(snapshot: Snapshot) -> tuple[np.ndarray, ...]:
             snapshot.column("label") != NORMAL)
 
 
+def group_alarms(run: np.ndarray, plc: np.ndarray, start: np.ndarray, flags: np.ndarray
+                 ) -> tuple[np.ndarray, np.ndarray]:
+    """(index of every flagged row, number of the alarm it belongs to). The rows must be sorted by run, PLC and time."""
+    flagged = np.flatnonzero(flags)
+    run, plc, start = (column[flagged] for column in (run, plc, start))
+    new = ((run[1:] != run[:-1]) | (plc[1:] != plc[:-1])
+           | (start[1:] - start[:-1] > (MAX_UNFLAGGED + 1) * np.timedelta64(WINDOW)))
+    return flagged, np.concatenate([[0], np.cumsum(new)])[:len(flagged)]
+
+
 def count_alarms(run: np.ndarray, plc: np.ndarray, start: np.ndarray, in_attack: np.ndarray,
                  flags: np.ndarray) -> tuple[int, int]:
     """(alarms, false alarms), from one value per row. The rows must be sorted by run, PLC and time."""
-    flagged = np.flatnonzero(flags)
+    flagged, alarm = group_alarms(run, plc, start, flags)
     if not len(flagged):
         return 0, 0
-    run, plc, start, in_attack = (column[flagged] for column in (run, plc, start, in_attack))
-    new = ((run[1:] != run[:-1]) | (plc[1:] != plc[:-1])
-           | (start[1:] - start[:-1] > (MAX_UNFLAGGED + 1) * np.timedelta64(WINDOW)))
-    alarm = np.concatenate([[0], np.cumsum(new)])  # number of the alarm that each flagged row belongs to
     alarms = int(alarm[-1]) + 1
-    return alarms, alarms - len(set(alarm[in_attack]))
+    return alarms, alarms - len(set(alarm[in_attack[flagged]]))
+
+
+def longest_false_alarm_min(snapshot: Snapshot, flags: np.ndarray) -> float:
+    """Minutes from the start of the first to the end of the last flagged window. 0 without a false alarm."""
+    run, plc, start, in_attack = alarm_columns(snapshot)
+    flagged, alarm = group_alarms(run, plc, start, flags)
+    false = ~np.isin(alarm, alarm[in_attack[flagged]])
+    start, alarm = start[flagged][false], alarm[false]
+    lengths = [np.ptp(start[alarm == number]) + np.timedelta64(WINDOW) for number in np.unique(alarm)]
+    return float(max(lengths) / np.timedelta64(1, "m")) if lengths else 0.0
 
 
 def detection_metrics(snapshot: Snapshot, flags: np.ndarray) -> dict:

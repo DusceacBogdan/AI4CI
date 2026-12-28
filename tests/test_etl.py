@@ -99,14 +99,19 @@ def test_splits_are_those_of_the_plan(monkeypatch):
     monkeypatch.chdir(ROOT)
     splits = load_splits()
     assert {name: (s.first_seed, s.last_seed) for name, s in splits.items()} == {
-        "train": (1, 20), "validation": (21, 25), "validation_known_source": (21, 25), "test": (26, 35)}
+        "train": (1, 20), "validation": (21, 25), "validation_known_source": (21, 25), "test": (26, 35),
+        "sweep": (101, 108), "sweep_validation": (109, 110), "trial": (81, 99)}
+    assert [name for name, s in splits.items() if s.sweep] == ["sweep", "sweep_validation"]
     attacks = {name: [(a.type.value, a.target, a.src_ip and str(a.src_ip))
                       for a in load_config("configs/plant.yaml", s.scenario).attacks] for name, s in splits.items()}
     four = ["reconnaissance", "malicious_setpoint", "sensor_spoofing", "command_flood"]
     assert attacks["train"] == attacks["validation"] == [(kind, None, None) for kind in four]
     hmi = "10.0.1.10"
     assert attacks["validation_known_source"] == list(zip(four, [None] * 4, [hmi, None, None, hmi]))
-    assert attacks["test"] == attacks["train"] + [("sensor_spoofing", "PLC-3", None)]
+    assert attacks["test"] == attacks["trial"] == attacks["train"] + [("sensor_spoofing", "PLC-3", None)]
+    sweep = load_config("configs/plant.yaml", splits["sweep"].scenario)
+    assert splits["sweep_validation"].scenario == splits["sweep"].scenario and sweep.duration == 86400
+    assert attacks["sweep"] == [] and sweep.imperfections.loss == 0
 
 
 def test_a_split_is_built_twice_with_the_same_result(tmp_path, monkeypatch):

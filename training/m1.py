@@ -8,9 +8,6 @@ docs/results/m1/.
 
 from __future__ import annotations
 
-import argparse
-import os
-import shutil
 import tempfile
 import time
 from math import inf, isinf
@@ -31,6 +28,8 @@ from evaluation.baselines import (
 )
 from evaluation.metrics import alarm_columns, count_alarms, detection_metrics, simulated_days
 from features.windows import FEATURE_VERSION
+from models import load
+from training.command import publish, run_training
 
 # Left out: unknown_source_commands is always 0 in training, and a tree never splits on a constant.
 # in_maintenance is rare, so with it planned maintenance looks unusual.
@@ -66,16 +65,6 @@ def fit(train: Snapshot, random_state: int = RANDOM_STATE) -> dict:
 def score(artifact: dict, rows: pa.Table) -> np.ndarray:
     """One score per row, higher is more unusual. A window is flagged from artifact["threshold"] on."""
     return -artifact["model"].score_samples(matrix(rows, artifact["features"]))
-
-
-def load(path: Path) -> dict:
-    """Read the file of a trained M1. Raises ValueError if it needs other features than this code computes."""
-    # This runs code from the file. Load only files from our own model registry.
-    artifact = joblib.load(path)
-    if artifact["feature_version"] != FEATURE_VERSION:
-        raise ValueError(f"the model needs feature version {artifact['feature_version']}, "
-                         f"this code has {FEATURE_VERSION}")
-    return artifact
 
 
 def find_threshold(snapshot: Snapshot, scores: np.ndarray, limit: float) -> float:
@@ -116,7 +105,17 @@ def scoring_time_ms(artifact: dict, rows: pa.Table, windows: int = 200) -> dict:
 
 
 def draw(artifact: dict, snapshot: Snapshot, path: Path) -> bool:
-    """The scores of the first run, one panel per PLC. False if matplotlib is not installed."""
+    scores = score(artifact, snapshot.table)
+    return draw_day("M1 score", snapshot, [(plc, f"Score, {plc}", scores, artifact["threshold"]) for plc in
+                                           sorted(set(snapshot.column("plc_id")))], path, sharey=True)
+
+
+def draw_day(name: str, snapshot: Snapshot, panels: list[tuple[str, str, np.ndarray, float]], path: Path,
+             sharey: bool) -> bool:
+    """The scores of the first run of validation. False if matplotlib is not installed. Also used by training/m2.py.
+
+    panels: PLC, label, one score per row of the snapshot, threshold.
+    """
     try:
         import matplotlib
     except ImportError:
@@ -126,14 +125,13 @@ def draw(artifact: dict, snapshot: Snapshot, path: Path) -> bool:
     import matplotlib.pyplot as plt
 
     blue, orange, text, muted, grid, band = "#257de0", "#f47230", "#191919", "#666666", "#e6e6e6", "#d4d4d4"
-    run_id, threshold = snapshot.manifest["run_ids"][0], artifact["threshold"]
+    run_id = snapshot.manifest["run_ids"][0]
     runs, plcs, starts = (snapshot.column(name) for name in ("run_id", "plc_id", "window_start"))
-    scores = score(artifact, snapshot.table)
     style = {"font.size": 10, "text.color": text, "axes.labelcolor": muted, "axes.edgecolor": grid,
              "xtick.color": muted, "ytick.color": muted, "axes.spines.top": False, "axes.spines.right": False}
     with plt.rc_context(style):
-        fig, axes = plt.subplots(3, 1, figsize=(11, 7.6), sharex=True, sharey=True)
-        for ax, plc in zip(axes, sorted(set(plcs))):
+        fig, axes = plt.subplots(len(panels), 1, figsize=(11, 0.4 + 2.4 * len(panels)), sharex=True, sharey=sharey)
+        for ax, (plc, label, scores, threshold) in zip(axes, panels):
             mine = (runs == run_id) & (plcs == plc)
             flagged = mine & (scores >= threshold)
             for i, a in enumerate(a for a in snapshot.attacks if (a.run_id, a.target_plc) == (run_id, plc)):
@@ -144,12 +142,12 @@ def draw(artifact: dict, snapshot: Snapshot, path: Path) -> bool:
             ax.plot(starts[flagged], scores[flagged], "o", color=orange, markersize=5, label="flagged window")
             if not isinf(threshold):
                 ax.axhline(threshold, color=muted, linewidth=1, linestyle="--", label="threshold")
-            ax.set_ylabel(f"Score, {plc}")
+            ax.set_ylabel(label)
             ax.margins(x=0.01)
         fig.legend(*axes[0].get_legend_handles_labels(), loc="upper right", ncols=2, frameon=False)
         axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%H:%M", tz="UTC"))
         axes[-1].set_xlabel("Simulated time (UTC)")
-        fig.suptitle(f"M1 score of every window, run {run_id} of validation (shaded: attacks)", x=0.01, ha="left",
+        fig.suptitle(f"{name} of every window, run {run_id} of validation (shaded: attacks)", x=0.01, ha="left",
                      color=text, fontsize=12)
         fig.tight_layout()
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -266,15 +264,9 @@ def train(snapshots: dict[str, Snapshot], out: Path) -> dict:
         drawn = draw(artifact, snapshots["validation"], results / CHART)
         write_results(results, summary, readme(snapshots, summary, drawn))
 
-        mlflow.log_params({**parameters, **{f"{name}_{key}": str(s[key]) for name, s in summary["snapshots"].items()
-                                            for key in ("seeds", "git_commit", "git_dirty")}})
-        mlflow.log_metrics({"threshold": artifact["threshold"], "scoring_time_ms": ms["median"], **{
-            f"{split}_{name}": value for split in VALIDATION for name, value in flat(m1[split]).items()}})
-        mlflow.log_artifact(str(path), "model")
-        mlflow.log_artifacts(str(results), "results")
-        # Only now, so that a failed run leaves the old results complete.
-        (out / CHART).unlink(missing_ok=True)  # without matplotlib there is no new one
-        shutil.copytree(results, out, dirs_exist_ok=True)
+        metrics = {"threshold": artifact["threshold"], "scoring_time_ms": ms["median"], **{
+            f"{split}_{name}": value for split in VALIDATION for name, value in flat(m1[split]).items()}}
+        publish(path, results, out, CHART, parameters, metrics, summary["snapshots"])
     return summary
 
 
@@ -321,31 +313,8 @@ def readme(snapshots: dict[str, Snapshot], summary: dict, drawn: bool) -> str:
 
 
 def main(argv=None) -> None:
-    parser = argparse.ArgumentParser(prog="python -m training.m1", description="Train and measure M1.")
-    parser.parse_args(argv)
-    if "@" in os.environ.get("MLFLOW_TRACKING_URI", ""):  # MLflow prints the address, also when all goes well
-        parser.exit(2, "error: MLFLOW_TRACKING_URI must not hold a user or password. "
-                       "Set MLFLOW_TRACKING_USERNAME and MLFLOW_TRACKING_PASSWORD instead\n")
-    # Without these, MLflow repeats a failed request for minutes.
-    os.environ.setdefault("MLFLOW_HTTP_REQUEST_MAX_RETRIES", "0")
-    os.environ.setdefault("MLFLOW_HTTP_REQUEST_TIMEOUT", "5")  # seconds
-
-    try:
-        import mlflow  # here, because it takes a second and only the training needs it
-        from mlflow.exceptions import MlflowException
-        from requests import RequestException
-
-        if not os.environ.get("MLFLOW_TRACKING_URI"):
-            mlflow.set_tracking_uri(f"http://localhost:{os.environ.get('MLFLOW_PORT', '5001')}")
-        mlflow.set_experiment(EXPERIMENT)
-        summary = train(load_snapshots(SNAPSHOTS), OUT)
-    except KeyboardInterrupt:
-        parser.exit(130, "interrupted\n")
-    except (MlflowException, RequestException):  # the message may quote the address, so do not print it
-        parser.exit(2, "error: MLflow does not answer or refused the request. "
-                       "Start it with docker compose up -d mlflow, or set MLFLOW_TRACKING_URI\n")
-    except (OSError, ValueError) as exc:
-        parser.exit(2, f"error: {' '.join(str(exc).split())}\n")
+    summary = run_training(argv, "python -m training.m1", "Train and measure M1.", EXPERIMENT,
+                           lambda: train(load_snapshots(SNAPSHOTS), OUT))
     for split in VALIDATION:
         r = summary["m1"][split]
         print(f"{split}: {r['detected']}/{r['attacks']} attacks, {r['false_alarms_per_day']:.1f} false alarms per day")

@@ -10,12 +10,14 @@ import argparse
 import json
 from collections import Counter
 from pathlib import Path
+from typing import Iterable
 
 import numpy as np
 from sklearn.metrics import confusion_matrix, f1_score
 
+from common.registers import REGISTERS
 from common.schemas import PLC_FOR_STAGE, STAGE_FIELDS, AttackType
-from etl.snapshots import NORMAL, Snapshot, attack_free, load_snapshot
+from etl.snapshots import MANIFEST, NORMAL, Snapshot, attack_free, load_snapshot
 from etl.splits import CONFIG
 from evaluation.metrics import detection_metrics
 from features.windows import WINDOW
@@ -23,21 +25,25 @@ from simulator.config import load_config
 
 SNAPSHOTS, OUT = Path("data/snapshots"), Path("docs/results/baselines")
 SNAPSHOT_NAMES = ("train", "validation", "validation_known_source")
+SOURCE = ("seeds", "rows", "rows_per_label", "feature_version", "git_commit", "git_dirty")  # of a manifest
 CLASSES = (NORMAL, *(kind.value for kind in AttackType))
 HORIZONS = (1, 2, 10)  # windows
 PLAN_RULES = "Plan: outside the safe band or write from an unknown address"
 ANY_COMMAND = "Any command from an unknown address"
+SETPOINT = "Setpoint in force outside the operator range"
 
 
-def load_snapshots(folder: Path) -> dict[str, Snapshot]:
-    """The three snapshots. Raises ValueError if one of them is missing, damaged or of something else."""
+def load_snapshots(folder: Path, names: Iterable[str] = SNAPSHOT_NAMES) -> dict[str, Snapshot]:
+    """The snapshots of these splits. Raises ValueError if one of them is missing, damaged or of something else."""
     try:
-        snapshots = {name: load_snapshot(folder / name) for name in SNAPSHOT_NAMES}
+        snapshots = {name: load_snapshot(folder / name) for name in names}
         for name, snapshot in snapshots.items():
             if snapshot.manifest.get("split") != name:  # e.g. a stored run with this id
                 raise ValueError(f"{folder / name} is not the snapshot of the split {name}")
+            if missing := {*SOURCE, "run_ids"} - set(snapshot.manifest):  # a stored run has no seeds, so not earlier
+                raise ValueError(f"{folder / name / MANIFEST} lacks {', '.join(sorted(missing))}")
     except ValueError as exc:
-        raise ValueError(f"{exc}. Build the snapshots with python -m etl split {' '.join(SNAPSHOT_NAMES)}") from None
+        raise ValueError(f"{exc}. Build the snapshots with python -m etl split {' '.join(names)}") from None
     return snapshots
 
 
@@ -51,12 +57,19 @@ def static_rules(snapshot: Snapshot) -> dict[str, np.ndarray]:
             value = snapshot.column(f"{name}_last")  # NaN before the first reading, and NaN is not outside
             outside |= (plc == PLC_FOR_STAGE[stage]) & ((value < low) | (value > high))
     unknown = snapshot.column("unknown_source_commands") > 0
+    setpoint = np.zeros(len(plc), bool)
+    for register in REGISTERS:
+        if register.operator_range:
+            low, high = register.operator_range
+            value = snapshot.column(f"sp_{register.name}")  # NaN in the rows of the other PLCs
+            setpoint |= (value < low) | (value > high)
     write = snapshot.column("writes_single") + snapshot.column("writes_multiple") > 0
     return {
         PLAN_RULES: outside | (unknown & write),
         "Outside the safe band only": outside,
         "Write from an unknown address only": unknown & write,
         ANY_COMMAND: unknown,
+        SETPOINT: setpoint,
     }
 
 
@@ -91,7 +104,7 @@ def majority_class(train: Snapshot, validation: Snapshot) -> dict:
     }
 
 
-# Tables for the results, also used by training/m1.py
+# Tables for the results, also used by training/
 
 def table(header: list[str], rows: list[list]) -> str:
     return "\n".join("| " + " | ".join(map(str, row)) + " |" for row in (header, ["---"] * len(header), *rows))
@@ -120,8 +133,7 @@ def detection_table(results: dict[str, dict]) -> str:
 
 def sources(snapshots: dict[str, Snapshot]) -> dict[str, dict]:
     """Where the snapshots come from, without the long parts of the manifest."""
-    return {name: {key: s.manifest[key] for key in ("seeds", "rows", "rows_per_label", "feature_version", "git_commit",
-                                                    "git_dirty")} for name, s in snapshots.items()}
+    return {name: {key: s.manifest[key] for key in SOURCE} for name, s in snapshots.items()}
 
 
 def source_lines(snapshots: dict[str, Snapshot]) -> str:
@@ -156,6 +168,7 @@ On `validation_known_source`, where reconnaissance and flood come from the addre
 {known_source}
 
 - The features hold no count of writes from unknown addresses. The rule flags a window that has a write and a command from an unknown address. So a scan counts as detected when someone else writes to the same PLC in the same window. A rule on the writes themselves would find no scan, because scans only read.
+- The rule for the setpoint in force needs the ranges in which operators work. It covers the five registers that have one, not the pump modes. It misses an attack whose write was lost on the way to the log.
 - Compare the detectors within one table, not across the two. The attack times are the same in both, but the drawn targets and setpoint values are not.
 - Both validation splits have the same normal traffic. So the second one is no independent measurement of the false alarms.
 - Safe bands exist per stage. The pressure at the intake (PLC-1) has none.
