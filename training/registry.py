@@ -100,13 +100,20 @@ def published_run(name: str) -> str:
         raise ValueError(f"{path} is missing or names no MLflow run") from None
 
 
+def model(name: str) -> str:
+    """Not choices= of argparse: Python 3.11 then refuses a command without names."""
+    if name not in NAMES:
+        raise argparse.ArgumentTypeError(f"no model {name}, only {', '.join(NAMES)}")
+    return name
+
+
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="python -m training.registry", description="Register and promote models.")
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("register", help="make published models challengers if they beat the champions")
-    command.add_argument("names", nargs="*", choices=NAMES, metavar="MODEL", help="m1, m2, m3 (default: all)")
+    command.add_argument("names", nargs="*", type=model, metavar="MODEL", help="m1, m2, m3 (default: all)")
     command = commands.add_parser("promote", help="make challengers the champions")
-    command.add_argument("names", nargs="+", choices=NAMES, metavar="MODEL", help="m1, m2, m3")
+    command.add_argument("names", nargs="+", type=model, metavar="MODEL", help="m1, m2, m3")
     command.add_argument("--reason", required=True, help="the check on the test set that this rests on")
     args = parser.parse_args(argv)
     with mlflow_session(parser):

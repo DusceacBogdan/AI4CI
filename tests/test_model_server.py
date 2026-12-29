@@ -383,8 +383,10 @@ def test_the_commands(client, tmp_path, monkeypatch, capsys):
             commands.main(argv)
         err = capsys.readouterr().err
         assert exit_info.value.code == 2 and err.startswith("error: ") and err.count("\n") == 1
-    with pytest.raises(SystemExit):
-        commands.main(["promote", "m1"])  # without a reason
+    for argv in (["promote", "m1"], ["promote", "--reason", "x"], ["register", "m4"]):  # no reason, no model, unknown
+        with pytest.raises(SystemExit) as exit_info:
+            commands.main(argv)
+        assert exit_info.value.code == 2
 
 
 # Check 8
