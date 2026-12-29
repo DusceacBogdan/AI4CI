@@ -80,6 +80,7 @@ POISON = [  # (stream, fields, part of the reason)
     (TELEMETRY_STREAM, entry({**TELEMETRY, "ts": "2026-12-01T08:00:00"}), "timezone"),
     (TELEMETRY_STREAM, entry({**TELEMETRY, "x\x00" * 300: 1}), "Extra inputs"),
     (TELEMETRY_STREAM, entry(MODBUS), "Field required"),
+    (MODBUS_STREAM, entry({**MODBUS, "label": "command_flood"}), "Extra inputs"),
     (MODBUS_STREAM, entry({**MODBUS, "txn_id": "a\x00b"}), "txn_id"),
     (MODBUS_STREAM, entry({**MODBUS, "txn_id": "x" * 65}), "txn_id"),
     (MODBUS_STREAM, entry(json.dumps(MODBUS).replace("ok", "\\ud800").encode()), "Invalid JSON"),
@@ -99,6 +100,10 @@ def test_poison_entries_get_a_short_reason_and_a_payload_that_can_be_stored(stre
     reason, kept = validate(stream, fields), payload(fields)
     assert isinstance(reason, str) and len(reason) <= 200 and len(kept) <= MAX_EVENT
     assert part in reason and "\0" not in (reason + kept).encode().decode()
+
+
+def test_quarantine_keeps_the_payload_up_to_the_limit():
+    assert payload(entry(b"x" * MAX_EVENT)) == payload(entry(b"x" * 9000)) == "x" * MAX_EVENT
 
 
 # Event-time windows
@@ -133,6 +138,11 @@ def test_a_late_event_changes_no_closed_window_but_the_state_of_the_open_ones():
     assert starts(rows) == [T0] and rows[1].features["sp_dosing_rate_sp"] == 55
     row = run.close(everything=True)[1].features
     assert (row["sp_dosing_rate_sp"], row["writes_single"], row["reads"]) == (70, 0, 1)
+
+
+def test_an_event_at_the_end_of_the_closed_window_is_not_late():
+    run, late, _ = feed(command(1), command(36), command(30))
+    assert late == [False] * 3 and run.close(everything=True)[1].features["reads"] == 2
 
 
 def test_the_first_window_is_the_one_of_the_earliest_event():
@@ -351,6 +361,30 @@ def test_online_and_offline_features_are_equal_without_late_events():
 
 
 # With Redis and TimescaleDB
+
+def test_a_successful_run_does_not_print_the_redis_url(monkeypatch, capsys):
+    class Client(FakeStreams):
+        def ping(self):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+    class Storage(FakeDatabase):
+        conn = open(os.devnull)  # only needs a close()
+
+        def lock(self):
+            return True
+
+    monkeypatch.setattr(redis.Redis, "from_url", lambda url, **kwargs: Client([(MODBUS_STREAM, b"1-0", entry(MODBUS))]))
+    monkeypatch.setattr("ingestion.__main__.Database", Storage)
+    main(["--redis", "redis://:hunter2@localhost:6379/0", "--config", str(CONFIG), "--drain"])
+    output = "".join(capsys.readouterr())
+    assert "1 stored" in output and "hunter2" not in output
+
 
 @pytest.fixture
 def stack(database):  # noqa: F811
@@ -718,6 +752,7 @@ def test_an_idle_process_ends_when_its_database_connection_is_gone(stack):
 @pytest.mark.parametrize("url, path, message", [
     ("redis://:hunter2@localhost:1/0", CONFIG, "cannot reach Redis"),
     ("redis://user:hunter2#x@localhost/0", CONFIG, "cannot reach Redis"),
+    ("redis://:hunter2@localhost:1/0?nope=hunter2", CONFIG, "cannot reach Redis: TypeError"),
     ("redis://localhost:1/0", "missing.yaml", "cannot read config"),
     ("redis://localhost:1/0", CONFIG.parent / "scenarios" / "attacks.yaml", "invalid config"),
 ])

@@ -80,6 +80,12 @@ def test_metrics_per_attack_event():
     assert result["flagged_share_of_attack_free_rows"] == pytest.approx(4 / (60 + 34 + 39))
 
 
+def test_the_time_to_detect_is_the_median_of_the_detected_attacks():
+    snap = snapshot([record(0, 299, number=1), record(600, 899, number=2), record(1200, 1499, number=3)])
+    result = detection_metrics(snap, flags(snap, ("run", "PLC-2", 0), ("run", "PLC-2", 21), ("run", "PLC-2", 45)))
+    assert result["per_type"]["command_flood"]["median_time_to_detect_s"] == 60  # of 30, 60 and 180
+
+
 def test_the_longest_false_alarm_goes_from_its_first_to_its_last_flagged_window():
     snap = snapshot([record(910, 1000)], runs=("run", "second"))  # PLC-2, windows 30 to 33 of the first run
     attacked = [("run", "PLC-2", i) for i in (10, 20, 30, 40, 50)]  # the longest alarm, but it holds the attack
@@ -159,6 +165,8 @@ def test_majority_class():
     assert result["prediction"] == "normal"
     assert result["confusion_matrix"] == [[50, 0, 0, 0, 0], [0] * 5, [0] * 5, [0] * 5, [10, 0, 0, 0, 0]]
     assert result["macro_f1"] == pytest.approx(2 * 50 / (2 * 50 + 10) / 5)
+
+    assert majority_class(validation, validation)["prediction"] == "normal"  # 50 rows against 10
 
     only_flood = snapshot([record(0, 1799, plc=plc, number=i) for i, plc in enumerate(PLCS)])
     result = majority_class(only_flood, validation)
