@@ -1,0 +1,725 @@
+{
+  "mlflow_run_id": "4b267ff4e3204ec8a619950396657bb5",
+  "experiment": "m3",
+  "snapshots": {
+    "train": {
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ],
+      "rows": 172800,
+      "rows_per_label": {
+        "command_flood": 63,
+        "malicious_setpoint": 783,
+        "normal": 171189,
+        "reconnaissance": 58,
+        "sensor_spoofing": 707
+      },
+      "feature_version": 1,
+      "git_commit": "3e5427d0f9fb737b326e245b4072a3f1a9b1a7fc",
+      "git_dirty": false
+    },
+    "sweep": {
+      "seeds": [
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108
+      ],
+      "rows": 69120,
+      "rows_per_label": {
+        "normal": 69120
+      },
+      "feature_version": 1,
+      "git_commit": "3e5427d0f9fb737b326e245b4072a3f1a9b1a7fc",
+      "git_dirty": false
+    },
+    "validation": {
+      "seeds": [
+        21,
+        22,
+        23,
+        24,
+        25
+      ],
+      "rows": 43200,
+      "rows_per_label": {
+        "command_flood": 16,
+        "malicious_setpoint": 196,
+        "normal": 42791,
+        "reconnaissance": 15,
+        "sensor_spoofing": 182
+      },
+      "feature_version": 1,
+      "git_commit": "3e5427d0f9fb737b326e245b4072a3f1a9b1a7fc",
+      "git_dirty": false
+    },
+    "validation_known_source": {
+      "seeds": [
+        21,
+        22,
+        23,
+        24,
+        25
+      ],
+      "rows": 43200,
+      "rows_per_label": {
+        "command_flood": 16,
+        "malicious_setpoint": 196,
+        "normal": 42791,
+        "reconnaissance": 15,
+        "sensor_spoofing": 182
+      },
+      "feature_version": 1,
+      "git_commit": "3e5427d0f9fb737b326e245b4072a3f1a9b1a7fc",
+      "git_dirty": false
+    },
+    "trial": {
+      "seeds": [
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99
+      ],
+      "rows": 164160,
+      "rows_per_label": {
+        "command_flood": 53,
+        "malicious_setpoint": 826,
+        "normal": 161885,
+        "reconnaissance": 56,
+        "sensor_spoofing": 1340
+      },
+      "feature_version": 1,
+      "git_commit": "3e5427d0f9fb737b326e245b4072a3f1a9b1a7fc",
+      "git_dirty": false
+    }
+  },
+  "parameters": {
+    "max_iter": 200,
+    "learning_rate": 0.05,
+    "l2_regularization": 1.0,
+    "early_stopping": false,
+    "random_state": 0,
+    "m2_cap": 12.0,
+    "oof_folds": 5
+  },
+  "features": [
+    "reads",
+    "writes_single",
+    "writes_multiple",
+    "exceptions",
+    "registers",
+    "new_source_registers",
+    "write_gap_min_s",
+    "unplanned_writes",
+    "in_maintenance",
+    "safe_mode",
+    "safe_mode_any",
+    "sp_out_of_range",
+    "sensor_out_of_band",
+    "m2_alarm_norm"
+  ],
+  "m2_scales": {
+    "PLC-2 chlorine_mg_l": 0.0029720000614838456,
+    "PLC-3 pressure_bar": 0.006209066987162393
+  },
+  "majority_class_macro_f1": {
+    "validation": 0.19904873765859216,
+    "validation_known_source": 0.19904873765859216,
+    "trial": 0.1986044871106749
+  },
+  "splits": {
+    "validation": {
+      "macro_f1": 0.858779192688403,
+      "log_loss": 0.24901636571244168,
+      "brier": 0.09100679684291145,
+      "per_class": {
+        "normal": {
+          "precision": 0.9988195575701773,
+          "recall": 0.9886892103479704,
+          "f1": 0.9937285667308686,
+          "support": 42791
+        },
+        "reconnaissance": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 15
+        },
+        "malicious_setpoint": {
+          "precision": 0.9552238805970149,
+          "recall": 0.9795918367346939,
+          "f1": 0.9672544080604534,
+          "support": 196
+        },
+        "sensor_spoofing": {
+          "precision": 0.2160392798690671,
+          "recall": 0.7252747252747253,
+          "f1": 0.3329129886506936,
+          "support": 182
+        },
+        "command_flood": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 16
+        }
+      },
+      "confusion_matrix": [
+        [
+          42307,
+          0,
+          7,
+          477,
+          0
+        ],
+        [
+          0,
+          15,
+          0,
+          0,
+          0
+        ],
+        [
+          2,
+          0,
+          192,
+          2,
+          0
+        ],
+        [
+          48,
+          0,
+          2,
+          132,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          16
+        ]
+      ],
+      "triggered": {
+        "rows": 807,
+        "macro_f1": 0.6830134073480785,
+        "log_loss": 0.8504880484314606,
+        "brier": 0.4913970558488013
+      },
+      "events": {
+        "correct": 18,
+        "triggered": 20,
+        "total": 20
+      },
+      "spoofing_by_plc": {
+        "windows": {
+          "PLC-2": {
+            "recall": 0.7252747252747253,
+            "rows": 182
+          }
+        },
+        "events": {
+          "PLC-2": {
+            "correct": 4,
+            "triggered": 5
+          }
+        }
+      },
+      "normal_false_positives": {
+        "total": 484,
+        "in_settling": 15,
+        "in_maintenance": 0
+      }
+    },
+    "validation_known_source": {
+      "macro_f1": 0.859893364943046,
+      "log_loss": 0.2490441679908197,
+      "brier": 0.09105970856281578,
+      "per_class": {
+        "normal": {
+          "precision": 0.9987959487215808,
+          "recall": 0.9886658409478629,
+          "f1": 0.993705078216752,
+          "support": 42791
+        },
+        "reconnaissance": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 15
+        },
+        "malicious_setpoint": {
+          "precision": 0.9695431472081218,
+          "recall": 0.9744897959183674,
+          "f1": 0.9720101781170484,
+          "support": 196
+        },
+        "sensor_spoofing": {
+          "precision": 0.216260162601626,
+          "recall": 0.7307692307692307,
+          "f1": 0.3337515683814304,
+          "support": 182
+        },
+        "command_flood": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 16
+        }
+      },
+      "confusion_matrix": [
+        [
+          42306,
+          0,
+          6,
+          479,
+          0
+        ],
+        [
+          0,
+          15,
+          0,
+          0,
+          0
+        ],
+        [
+          2,
+          0,
+          191,
+          3,
+          0
+        ],
+        [
+          49,
+          0,
+          0,
+          133,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          16
+        ]
+      ],
+      "triggered": {
+        "rows": 804,
+        "macro_f1": 0.684074122278133,
+        "log_loss": 0.8600316001917472,
+        "brier": 0.49951817668937015
+      },
+      "events": {
+        "correct": 18,
+        "triggered": 20,
+        "total": 20
+      },
+      "spoofing_by_plc": {
+        "windows": {
+          "PLC-2": {
+            "recall": 0.7307692307692307,
+            "rows": 182
+          }
+        },
+        "events": {
+          "PLC-2": {
+            "correct": 4,
+            "triggered": 5
+          }
+        }
+      },
+      "normal_false_positives": {
+        "total": 485,
+        "in_settling": 17,
+        "in_maintenance": 0
+      }
+    },
+    "trial": {
+      "macro_f1": 0.9108024262159269,
+      "log_loss": 0.2470586277180955,
+      "brier": 0.09016569597401382,
+      "per_class": {
+        "normal": {
+          "precision": 0.9983587090998389,
+          "recall": 0.9919696080551008,
+          "f1": 0.9951539038341173,
+          "support": 161885
+        },
+        "reconnaissance": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 56
+        },
+        "malicious_setpoint": {
+          "precision": 0.9726190476190476,
+          "recall": 0.9891041162227603,
+          "f1": 0.9807923169267707,
+          "support": 826
+        },
+        "sensor_spoofing": {
+          "precision": 0.45300592718035565,
+          "recall": 0.7985074626865671,
+          "f1": 0.5780659103187467,
+          "support": 1340
+        },
+        "command_flood": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 53
+        }
+      },
+      "confusion_matrix": [
+        [
+          160585,
+          0,
+          13,
+          1287,
+          0
+        ],
+        [
+          0,
+          56,
+          0,
+          0,
+          0
+        ],
+        [
+          4,
+          0,
+          817,
+          5,
+          0
+        ],
+        [
+          260,
+          0,
+          10,
+          1070,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          53
+        ]
+      ],
+      "triggered": {
+        "rows": 3169,
+        "macro_f1": 0.7620090053740964,
+        "log_loss": 0.6895106255683449,
+        "brier": 0.40112883516814324
+      },
+      "events": {
+        "correct": 90,
+        "triggered": 93,
+        "total": 95
+      },
+      "spoofing_by_plc": {
+        "windows": {
+          "PLC-2": {
+            "recall": 0.6808199121522694,
+            "rows": 683
+          },
+          "PLC-3": {
+            "recall": 0.9208523592085236,
+            "rows": 657
+          }
+        },
+        "events": {
+          "PLC-2": {
+            "correct": 16,
+            "triggered": 18
+          },
+          "PLC-3": {
+            "correct": 17,
+            "triggered": 18
+          }
+        }
+      },
+      "normal_false_positives": {
+        "total": 1300,
+        "in_settling": 89,
+        "in_maintenance": 0
+      }
+    }
+  },
+  "ablation": {
+    "Modbus-only": {
+      "validation": {
+        "macro_f1": 0.7758668726234651,
+        "triggered_macro_f1": 0.7621964841052451,
+        "triggered_log_loss": 0.44764389935492954
+      },
+      "validation_known_source": {
+        "macro_f1": 0.7872083394367004,
+        "triggered_macro_f1": 0.8284505265752096,
+        "triggered_log_loss": 0.45129044632385584
+      },
+      "trial": {
+        "macro_f1": 0.7992701146467813,
+        "triggered_macro_f1": 0.7525343893665327,
+        "triggered_log_loss": 1.16698684611948
+      }
+    },
+    "Telemetry-only": {
+      "validation": {
+        "macro_f1": 0.40817833407640175,
+        "triggered_macro_f1": 0.4132378083455649,
+        "triggered_log_loss": 0.531648503770109
+      },
+      "validation_known_source": {
+        "macro_f1": 0.41032072356870025,
+        "triggered_macro_f1": 0.41775073028237586,
+        "triggered_log_loss": 0.4674029539294384
+      },
+      "trial": {
+        "macro_f1": 0.39473045375410015,
+        "triggered_macro_f1": 0.32511533416672916,
+        "triggered_log_loss": 1.377117291215261
+      }
+    },
+    "Fused (no M1/M2)": {
+      "validation": {
+        "macro_f1": 0.7943276079014361,
+        "triggered_macro_f1": 0.7703865257421162,
+        "triggered_log_loss": 0.4617808693417986
+      },
+      "validation_known_source": {
+        "macro_f1": 0.7948629431293486,
+        "triggered_macro_f1": 0.7694619020477043,
+        "triggered_log_loss": 0.4666637903789072
+      },
+      "trial": {
+        "macro_f1": 0.7974534011314034,
+        "triggered_macro_f1": 0.7354913527306552,
+        "triggered_log_loss": 0.6668122486650238
+      }
+    },
+    "Fused + M2 (published)": {
+      "validation": {
+        "macro_f1": 0.858779192688403,
+        "triggered_macro_f1": 0.6830134073480785,
+        "triggered_log_loss": 0.8504880484314606
+      },
+      "validation_known_source": {
+        "macro_f1": 0.859893364943046,
+        "triggered_macro_f1": 0.684074122278133,
+        "triggered_log_loss": 0.8600316001917472
+      },
+      "trial": {
+        "macro_f1": 0.9108024262159269,
+        "triggered_macro_f1": 0.7620090053740964,
+        "triggered_log_loss": 0.6895106255683449
+      }
+    },
+    "Fused + M1 + M2": {
+      "validation": {
+        "macro_f1": 0.8403069562686426,
+        "triggered_macro_f1": 0.667601677379537,
+        "triggered_log_loss": 0.7878589658212998
+      },
+      "validation_known_source": {
+        "macro_f1": 0.8376729717623945,
+        "triggered_macro_f1": 0.6634191847496692,
+        "triggered_log_loss": 0.7958089516941057
+      },
+      "trial": {
+        "macro_f1": 0.9100522538341373,
+        "triggered_macro_f1": 0.7800719731138319,
+        "triggered_log_loss": 0.6334375944602755
+      }
+    }
+  },
+  "resamples": [
+    {
+      "random_state": 0,
+      "validation_macro_f1": 0.8378132568718424,
+      "trial_macro_f1": 0.9074762461817858,
+      "trial_spoofing_by_plc": {
+        "windows": {
+          "PLC-2": {
+            "recall": 0.6691068814055637,
+            "rows": 683
+          },
+          "PLC-3": {
+            "recall": 0.8843226788432268,
+            "rows": 657
+          }
+        },
+        "events": {
+          "PLC-2": {
+            "correct": 16,
+            "triggered": 18
+          },
+          "PLC-3": {
+            "correct": 17,
+            "triggered": 18
+          }
+        }
+      }
+    },
+    {
+      "random_state": 1,
+      "validation_macro_f1": 0.8580412471883605,
+      "trial_macro_f1": 0.9121590538778825,
+      "trial_spoofing_by_plc": {
+        "windows": {
+          "PLC-2": {
+            "recall": 0.6793557833089312,
+            "rows": 683
+          },
+          "PLC-3": {
+            "recall": 0.9147640791476408,
+            "rows": 657
+          }
+        },
+        "events": {
+          "PLC-2": {
+            "correct": 15,
+            "triggered": 18
+          },
+          "PLC-3": {
+            "correct": 17,
+            "triggered": 18
+          }
+        }
+      }
+    },
+    {
+      "random_state": 2,
+      "validation_macro_f1": 0.8569247460960432,
+      "trial_macro_f1": 0.9171152134021533,
+      "trial_spoofing_by_plc": {
+        "windows": {
+          "PLC-2": {
+            "recall": 0.6530014641288433,
+            "rows": 683
+          },
+          "PLC-3": {
+            "recall": 0.8904109589041096,
+            "rows": 657
+          }
+        },
+        "events": {
+          "PLC-2": {
+            "correct": 9,
+            "triggered": 18
+          },
+          "PLC-3": {
+            "correct": 17,
+            "triggered": 18
+          }
+        }
+      }
+    },
+    {
+      "random_state": 3,
+      "validation_macro_f1": 0.8542558682160944,
+      "trial_macro_f1": 0.9110741784650761,
+      "trial_spoofing_by_plc": {
+        "windows": {
+          "PLC-2": {
+            "recall": 0.6251830161054173,
+            "rows": 683
+          },
+          "PLC-3": {
+            "recall": 0.9208523592085236,
+            "rows": 657
+          }
+        },
+        "events": {
+          "PLC-2": {
+            "correct": 16,
+            "triggered": 18
+          },
+          "PLC-3": {
+            "correct": 16,
+            "triggered": 18
+          }
+        }
+      }
+    },
+    {
+      "random_state": 4,
+      "validation_macro_f1": 0.8569010501388657,
+      "trial_macro_f1": 0.914575143483319,
+      "trial_spoofing_by_plc": {
+        "windows": {
+          "PLC-2": {
+            "recall": 0.664714494875549,
+            "rows": 683
+          },
+          "PLC-3": {
+            "recall": 0.9162861491628614,
+            "rows": 657
+          }
+        },
+        "events": {
+          "PLC-2": {
+            "correct": 14,
+            "triggered": 18
+          },
+          "PLC-3": {
+            "correct": 17,
+            "triggered": 18
+          }
+        }
+      }
+    }
+  ],
+  "scoring_time_ms": {
+    "m3_only": {
+      "median": 3.8190999998732877,
+      "max": 5.968599999505386
+    },
+    "m1_m2_m3": {
+      "median": 15.648650000002817,
+      "max": 22.7681999995184
+    }
+  },
+  "sklearn_version": "1.10.0"
+}
