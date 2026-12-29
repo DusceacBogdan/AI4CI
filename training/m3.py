@@ -1,7 +1,8 @@
 """M3, the attack classifier: python -m training.m3 (Milestone 2, sections 4.1 and 5.3)
 
 Fits a multi-class HistGradientBoostingClassifier on PLC-agnostic features of train plus 5-fold run-grouped OOF M2
-residuals, with triggered-window Platt calibration. Logs the run to MLflow and writes docs/results/m3/.
+residuals (scaled by attack-free OOF p90), with 1-parameter OOF temperature scaling on triggered rows. Logs the run to
+MLflow and writes docs/results/m3/.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import pyarrow as pa
 import sklearn
 from scipy.optimize import minimize_scalar
 from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.inspection import permutation_importance
 from sklearn.metrics import confusion_matrix, f1_score, log_loss, precision_recall_fscore_support
 from sklearn.model_selection import GroupKFold
 
@@ -34,7 +36,8 @@ from models import load
 from models.m1 import score as m1_score
 from models.m2 import ALARM_SENSORS, AVERAGED, SENSORS, flag as m2_flag, plant_windows, score as m2_score
 from models.m3 import (
-    CLASSES, CONTEXT_FEATURES, FEATURES, M2_CAP, MODBUS_FEATURES, NORMAL, PROB_CLIP, matrix, predict_proba,
+    CLASSES, CONTEXT_FEATURES, FEATURES, M2_CAP, MODBUS_FEATURES, PROB_CLIP, default_operator_ranges, matrix,
+    predict_proba, softmax,
 )
 from simulator.config import load_config
 from training import m1 as m1_train
@@ -53,6 +56,8 @@ PARAMETERS = {
 }
 OOF_FOLDS = 5
 RESAMPLES = range(5)
+IMPORTANCE_REPEATS = 5
+TRAIN_OOF_M2_NORM_TRIGGER = 3.0  # train-only trigger proxy so validation thresholds never leak into M3 calibration
 OUT = Path("docs/results/m3")
 EXPERIMENT = "m3"
 CHART = "confusion-matrix.png"
@@ -65,11 +70,10 @@ TELEMETRY_ONLY = (
     *(f"{s}_last" for s in UNIQUE_SENSORS),
 )
 ABLATIONS = (
-    ("Modbus-only", (*MODBUS_FEATURES, *SETPOINTS)),
-    ("Telemetry-only", TELEMETRY_ONLY),
+    ("Modbus-only (+ raw setpoints)", (*MODBUS_FEATURES, *SETPOINTS)),
+    ("Telemetry-only (raw sensors)", TELEMETRY_ONLY),
     ("Fused (no M1/M2)", (*MODBUS_FEATURES, *CONTEXT_FEATURES, "sp_out_of_range", "sensor_out_of_band")),
     ("Fused + M2 (published)", FEATURES),
-    ("Fused + M1 + M2", (*FEATURES, "m1_score")),
 )
 
 
@@ -97,7 +101,7 @@ def brier_multiclass(y_true: np.ndarray, probs: np.ndarray) -> float:
 
 
 def oof_signals(train: Snapshot, sweep: Snapshot, n_splits: int = OOF_FOLDS) -> tuple[np.ndarray, np.ndarray, dict[str, float]]:
-    """Run-grouped out-of-fold M1 and M2 scores on train, plus attack-free OOF p99 residual scales."""
+    """Run-grouped out-of-fold M1 and M2 scores on train, plus attack-free OOF p90 residual scales."""
     runs = train.column("run_id")
     n = train.table.num_rows
     folds = min(n_splits, len(np.unique(runs)))
@@ -129,7 +133,17 @@ def trigger_mask(snapshot: Snapshot, m1_scores: np.ndarray, m1_threshold: float,
     return rules[ANY_COMMAND] | rules[SETPOINT] | (m1_scores >= m1_threshold) | m2_flag(m2_scores, m2_thresholds)
 
 
-def _calibrate_temperature(x: np.ndarray, y: np.ndarray, groups: np.ndarray, sw: np.ndarray,
+def train_trigger_mask(train: Snapshot, oof_m1: np.ndarray, oof_m2: np.ndarray,
+                       m2_scales: dict[str, float]) -> np.ndarray:
+    """Train-only trigger proxy using attack-free OOF percentiles, so validation thresholds never leak into fit()."""
+    rules = static_rules(train)
+    free = attack_free(train)
+    m1_thr = float(np.nanpercentile(oof_m1[free], 99.9))
+    m2_thrs = {sensor: TRAIN_OOF_M2_NORM_TRIGGER * m2_scales[sensor] for sensor in ALARM_SENSORS}
+    return rules[ANY_COMMAND] | rules[SETPOINT] | (oof_m1 >= m1_thr) | m2_flag(oof_m2, m2_thrs)
+
+
+def _calibrate_temperature(x: np.ndarray, y: np.ndarray, groups: np.ndarray,
                            trig: np.ndarray) -> Optional[float]:
     """Fit 1-parameter positive temperature scaling on OOF triggered rows (strictly order-preserving)."""
     n_groups = len(np.unique(groups))
@@ -139,19 +153,16 @@ def _calibrate_temperature(x: np.ndarray, y: np.ndarray, groups: np.ndarray, sw:
     oof_p = np.zeros((len(y), len(CLASSES)), dtype=float)
     for tr_i, va_i in GroupKFold(n_splits=folds).split(x, y, groups=groups):
         fold_clf = HistGradientBoostingClassifier(**PARAMETERS)
-        fold_clf.fit(x[tr_i], y[tr_i], sample_weight=sw[tr_i])
+        fold_clf.fit(x[tr_i], y[tr_i], sample_weight=sample_weights(y[tr_i]))
         fold_probs = fold_clf.predict_proba(x[va_i])
         for col_i, cls_idx in enumerate(fold_clf.classes_):
-            oof_p[va_i, cls_idx] = fold_probs[:, col_i]
+            oof_p[va_i, int(cls_idx)] = fold_probs[:, col_i]
     logits = np.log(np.clip(oof_p[trig], PROB_CLIP, 1.0))
     y_trig = y[trig]
+    idx_labels = list(range(len(CLASSES)))
 
     def nll(temp: float) -> float:
-        scaled = logits / temp
-        shifted = scaled - scaled.max(axis=1, keepdims=True)
-        exp = np.exp(shifted)
-        probs = exp / exp.sum(axis=1, keepdims=True)
-        return float(log_loss(y_trig, probs, labels=list(range(len(CLASSES)))))
+        return float(log_loss(y_trig, softmax(logits / temp), labels=idx_labels))
 
     result = minimize_scalar(nll, bounds=(0.25, 10.0), method="bounded")
     return float(result.x)
@@ -159,18 +170,18 @@ def _calibrate_temperature(x: np.ndarray, y: np.ndarray, groups: np.ndarray, sw:
 
 def fit(
     train: Snapshot,
-    m2_scores: np.ndarray,
-    m2_scales: dict[str, float],
+    m2_scores: Optional[np.ndarray],
+    m2_scales: Optional[dict[str, float]],
     safe_bands: dict,
     features: tuple[str, ...] = FEATURES,
-    m1_scores: Optional[np.ndarray] = None,
     trigger_flags: Optional[np.ndarray] = None,
     resample: Optional[int] = None,
 ) -> dict:
-    """Fit M3 (and optional triggered-window calibrator) and return the serializable serving artifact."""
+    """Fit M3 (and optional triggered-window temperature scaling) and return the serializable serving artifact."""
+    operator_ranges = default_operator_ranges()
     y_all = labels_y(train)
     x_all = matrix(train.table, features, m2_scores=m2_scores, m2_scales=m2_scales,
-                   safe_bands=safe_bands, m2_cap=M2_CAP, m1_scores=m1_scores)
+                   safe_bands=safe_bands, operator_ranges=operator_ranges, m2_cap=M2_CAP)
     runs_all = train.column("run_id")
 
     if resample is not None:
@@ -178,40 +189,56 @@ def fit(
         days = np.unique(runs_all)
         chosen = rng.choice(days, len(days))
         idx = np.concatenate([np.flatnonzero(runs_all == day) for day in chosen])
-        x, y = x_all[idx], y_all[idx]
-        groups = np.concatenate([np.full(int((runs_all == day).sum()), i) for i, day in enumerate(chosen)])
+        x, y, groups = x_all[idx], y_all[idx], runs_all[idx]
         trig = trigger_flags[idx] if trigger_flags is not None else None
     else:
         x, y, groups, trig = x_all, y_all, runs_all, trigger_flags
 
-    sw = sample_weights(y)
     clf = HistGradientBoostingClassifier(**PARAMETERS)
-    clf.fit(x, y, sample_weight=sw)
-    temperature = _calibrate_temperature(x, y, groups, sw, trig) if trig is not None else None
+    clf.fit(x, y, sample_weight=sample_weights(y))
+    temperature = _calibrate_temperature(x, y, groups, trig) if trig is not None else None
     return {
         "model": clf,
         "temperature": temperature,
         "classes": CLASSES,
         "features": tuple(features),
-        "m2_scales": dict(m2_scales),
+        "m2_scales": dict(m2_scales) if m2_scales else None,
         "m2_cap": M2_CAP,
         "safe_bands": safe_bands,
+        "operator_ranges": operator_ranges,
+        "feature_importances": {},
         "feature_version": FEATURE_VERSION,
         "training_rows": int(len(y)),
         "sklearn_version": sklearn.__version__,
     }
 
 
+def compute_importances(artifact: dict, snapshot: Snapshot, m2_scores: Optional[np.ndarray]) -> dict[str, float]:
+    """Permutation feature importance (macro F1 drop) on snapshot, stored in artifact for explainability."""
+    x = matrix(
+        snapshot.table, artifact["features"], m2_scores=m2_scores,
+        m2_scales=artifact.get("m2_scales"), safe_bands=artifact.get("safe_bands"),
+        operator_ranges=artifact.get("operator_ranges"), m2_cap=artifact.get("m2_cap", M2_CAP),
+    )
+    y = labels_y(snapshot)
+    result = permutation_importance(
+        artifact["model"], x, y, scoring="f1_macro", n_repeats=IMPORTANCE_REPEATS, random_state=0,
+    )
+    order = np.argsort(-result.importances_mean)
+    return {artifact["features"][i]: float(result.importances_mean[i]) for i in order}
+
+
 def evaluate_split(
     artifact: dict,
     snapshot: Snapshot,
-    m2_scores: np.ndarray,
+    m2_scores: Optional[np.ndarray],
     trigger_flags: np.ndarray,
-    m1_scores: Optional[np.ndarray] = None,
+    probs: Optional[np.ndarray] = None,
 ) -> dict:
     """All-window, triggered-window, and attack-event metrics for one split."""
     y = labels_y(snapshot)
-    probs = predict_proba(artifact, snapshot.table, m2_scores=m2_scores, m1_scores=m1_scores)
+    if probs is None:
+        probs = predict_proba(artifact, snapshot.table, m2_scores=m2_scores)
     pred = probs.argmax(axis=1)
     idx_labels = list(range(len(CLASSES)))
 
@@ -226,12 +253,14 @@ def evaluate_split(
     trig_ll = float(log_loss(y[trigger_flags], probs[trigger_flags], labels=idx_labels)) if has_trig else 0.0
     trig_brier = brier_multiclass(y[trigger_flags], probs[trigger_flags]) if has_trig else 0.0
 
-    # Attack-event accuracy at first triggered window + PLC-2 vs PLC-3 spoofing breakdown
     atk_id = snapshot.column("attack_id")
     plc_col = snapshot.column("plc_id")
     ev_correct = ev_total = 0
     spoof_events: dict[str, dict[str, int]] = {}
     for attack in snapshot.attacks:
+        if attack.attack_type is AttackType.SENSOR_SPOOFING:
+            bucket = spoof_events.setdefault(attack.target_plc, {"correct": 0, "triggered": 0, "total": 0})
+            bucket["total"] += 1
         mask = (atk_id == attack.attack_id) & trigger_flags
         if not mask.any():
             continue
@@ -240,9 +269,8 @@ def evaluate_split(
         ev_correct += ok
         ev_total += 1
         if attack.attack_type is AttackType.SENSOR_SPOOFING:
-            bucket = spoof_events.setdefault(attack.target_plc, {"correct": 0, "triggered": 0})
-            bucket["correct"] += ok
-            bucket["triggered"] += 1
+            spoof_events[attack.target_plc]["correct"] += ok
+            spoof_events[attack.target_plc]["triggered"] += 1
 
     spoof_idx = CLASS_INDEX[AttackType.SENSOR_SPOOFING.value]
     spoof_windows = {}
@@ -278,6 +306,36 @@ def evaluate_split(
             "in_maintenance": int((norm_fp & maint_mask).sum()),
         },
     }
+
+
+def _ablation_with_m1(
+    train: Snapshot, oof_m1: np.ndarray, oof_m2: np.ndarray, m2_scales: dict[str, float],
+    safe_bands: dict, train_trig: np.ndarray, snapshots: dict[str, Snapshot], split_signals: dict,
+) -> dict[str, dict]:
+    """Offline-only ablation arm adding m1_score without coupling models/m3.py serving API to M1."""
+    ranges = default_operator_ranges()
+    x_tr = np.column_stack([
+        matrix(train.table, FEATURES, m2_scores=oof_m2, m2_scales=m2_scales,
+               safe_bands=safe_bands, operator_ranges=ranges, m2_cap=M2_CAP),
+        oof_m1,
+    ])
+    y_tr = labels_y(train)
+    clf = HistGradientBoostingClassifier(**PARAMETERS)
+    clf.fit(x_tr, y_tr, sample_weight=sample_weights(y_tr))
+    temp = _calibrate_temperature(x_tr, y_tr, train.column("run_id"), train_trig)
+    out = {}
+    for name in MEASURED:
+        s1, s2, trig = split_signals[name]
+        x_ev = np.column_stack([
+            matrix(snapshots[name].table, FEATURES, m2_scores=s2, m2_scales=m2_scales,
+                   safe_bands=safe_bands, operator_ranges=ranges, m2_cap=M2_CAP),
+            s1,
+        ])
+        probs = clf.predict_proba(x_ev)
+        if temp is not None:
+            probs = softmax(np.log(np.clip(probs, PROB_CLIP, 1.0)) / temp)
+        out[name] = evaluate_split({}, snapshots[name], s2, trig, probs=probs)
+    return out
 
 
 def scoring_time_ms(artifact: dict, m1_artifact: dict, m2_artifact: dict, snapshot: Snapshot,
@@ -337,11 +395,12 @@ def draw_confusion(matrix_rows: list[list[int]], path: Path) -> bool:
 
 README = """# M3: attack classifier
 
-M3 reaches **{val_mf1:.3f}** macro F1 on `validation` (majority-class baseline: {val_base:.3f}), **{known_mf1:.3f}** on `validation_known_source` (baseline: {known_base:.3f}), and **{trial_mf1:.3f}** on `trial` (baseline: {trial_base:.3f}). On triggered windows of `trial`, it classifies **{trial_ev_ok}/{trial_ev_tot}** triggered attacks correctly at the first flagged window, with a triggered log-loss of **{trial_trig_ll:.3f}**.
+M3 reaches **{val_mf1:.3f}** macro F1 on `validation` (majority-class baseline: {val_base:.3f}), **{known_mf1:.3f}** on `validation_known_source` (baseline: {known_base:.3f}), and **{trial_mf1:.3f}** on `trial` (baseline: {trial_base:.3f}). On triggered windows of `trial`, it classifies **{trial_ev_ok}/{trial_ev_trig}** triggered attacks ({trial_ev_tot} total, {trial_untrig} untriggered) correctly at the first flagged window, with a triggered macro F1 of **{trial_trig_mf1:.3f}** and triggered log-loss of **{trial_trig_ll:.3f}**.
 
 - **Unseen PLC-3 spoofing generalizes.** `train` only contains spoofing on PLC-2. Using PLC-agnostic features and a capped OOF-normalized M2 residual, M3 reaches {plc2_win:.2f} window recall ({plc2_ev}) on PLC-2 spoofing and {plc3_win:.2f} ({plc3_ev}) on unseen PLC-3 spoofing on `trial`.
+- **Spoofing false positives remain the main weakness.** Precision for `sensor_spoofing` is {val_spoof_prec:.3f} on `validation` ({val_norm_fp} normal false positives) and {trial_spoof_prec:.3f} on `trial` ({trial_norm_fp} normal false positives, mostly from lost-write M2 residuals). On `validation` triggered windows, `Modbus-only (+ raw setpoints)` and `Fused (no M1/M2)` achieve lower triggered log-loss than `Fused + M2 (published)`, because they rarely fire on spoofing residuals.
 - **Compromised known sources hold up.** Dropping `unknown_source_commands` and `sources` keeps `validation_known_source` macro F1 at {known_mf1:.3f} (vs {val_mf1:.3f} on `validation`).
-- **Two streams earn their place.** Removing Modbus drops `trial` macro F1 to {tel_only_trial:.3f}; removing telemetry and M2 drops it to {mod_only_trial:.3f}.
+- **Two streams earn their place.** `Telemetry-only (raw sensors)` reaches {tel_only_trial:.3f} macro F1 on `trial`; `Modbus-only (+ raw setpoints)` reaches {mod_only_trial:.3f}; `Fused + M2 (published)` reaches {trial_mf1:.3f}.
 - **M3 is evaluated on `trial` with nothing chosen on it.** Design decisions were settled on ad-hoc seeds 41 to 78. Test seeds 26 to 35 are not used.
 
 Written by `python -m training.m3`. All numbers are in [summary.json](summary.json). MLflow run: `{mlflow_run}`, experiment `{experiment}`.
@@ -362,7 +421,13 @@ Written by `python -m training.m3`. All numbers are in [summary.json](summary.js
 
 ![M3 confusion matrix on trial](confusion-matrix.png)
 
+## Feature importance on `validation` (permutation macro F1 drop)
+
+{importance_table}
+
 ## Five-way stream ablation
+
+Note: `Modbus-only` and `Telemetry-only` use raw stream columns (including setpoints or sensors) without `CONTEXT_FEATURES`, whereas `Fused (no M1/M2)` and `Fused + M2 (published)` use PLC-agnostic summary flags.
 
 {ablation_table}
 
@@ -374,162 +439,227 @@ Resampling draws the 20 days of `train` with replacement (5 random states) using
 
 ## Model
 
-- `HistGradientBoostingClassifier` (`max_iter=200`, `learning_rate=0.05`, `l2_regularization=1.0`, `early_stopping=False`, `random_state=0`) with square-root class weights, followed by 1-parameter OOF temperature scaling on triggered rows.
+- `HistGradientBoostingClassifier` (`max_iter=200`, `learning_rate=0.05`, `l2_regularization=1.0`, `early_stopping=False`, `random_state=0`) with square-root class weights, followed by 1-parameter OOF temperature scaling (`T = {temperature}`) on train-OOF triggered rows.
 - Features ({n_features}): {feature_list}.
-- M2 residual scales come from the 90th percentile of `attack_free(train)` 5-fold GroupKFold OOF residuals, capped at {m2_cap:.1f}.
+- M2 residual scales come from the 90th percentile of `attack_free(train)` 5-fold GroupKFold OOF residuals, capped at {m2_cap:.1f}. M3 never trains on `sweep` rows directly, though M2 uses `sweep`.
 - Scoring one 3-PLC window takes {m3_med:.1f} ms for M3 alone (max {m3_max:.1f} ms) and {all_med:.1f} ms for M1 + M2 + M3 combined (max {all_max:.1f} ms). The plan allows 100 ms.
 """
 
 
-def train() -> dict:
+def render_readme(summary: dict, snapshots: dict[str, Snapshot]) -> str:
+    """Format README.md directly from summary so text and JSON cannot drift."""
+    results = summary["splits"]
+    baselines = summary["majority_class_macro_f1"]
+    tr_res = results["trial"]
+    val_res = results["validation"]
+    p2_w = tr_res["spoofing_by_plc"]["windows"].get("PLC-2", {"recall": 0.0})["recall"]
+    p3_w = tr_res["spoofing_by_plc"]["windows"].get("PLC-3", {"recall": 0.0})["recall"]
+    p2_e = tr_res["spoofing_by_plc"]["events"].get("PLC-2", {"correct": 0, "triggered": 0, "total": 0})
+    p3_e = tr_res["spoofing_by_plc"]["events"].get("PLC-3", {"correct": 0, "triggered": 0, "total": 0})
+
+    split_rows = []
+    for name in MEASURED:
+        r = results[name]
+        split_rows.append([
+            f"`{name}`", f"{baselines[name]:.3f}", f"{r['macro_f1']:.3f}",
+            f"{r['triggered']['macro_f1']:.3f}", f"{r['triggered']['log_loss']:.3f}",
+            f"{r['triggered']['brier']:.3f}",
+            f"{r['events']['correct']}/{r['events']['triggered']} ({r['events']['total']} total)",
+            f"{r['normal_false_positives']['total']} ({r['normal_false_positives']['in_settling']} settle, {r['normal_false_positives']['in_maintenance']} maint)",
+        ])
+
+    per_class_rows = [
+        [cls, f"{tr_res['per_class'][cls]['precision']:.3f}", f"{tr_res['per_class'][cls]['recall']:.3f}",
+         f"{tr_res['per_class'][cls]['f1']:.3f}", tr_res["per_class"][cls]["support"]]
+        for cls in CLASSES
+    ]
+    importance_rows = [[f"`{feat}`", f"{score:.4f}"] for feat, score in summary["feature_importances"].items()]
+    ablation_rows = [
+        [label,
+         f"{d['validation']['macro_f1']:.3f} ({d['validation']['triggered_macro_f1']:.3f}/{d['validation']['triggered_log_loss']:.3f})",
+         f"{d['validation_known_source']['macro_f1']:.3f} ({d['validation_known_source']['triggered_macro_f1']:.3f}/{d['validation_known_source']['triggered_log_loss']:.3f})",
+         f"{d['trial']['macro_f1']:.3f} ({d['trial']['triggered_macro_f1']:.3f}/{d['trial']['triggered_log_loss']:.3f})"]
+        for label, d in summary["ablation"].items()
+    ]
+    resample_rows = []
+    for r in summary["resamples"]:
+        ev = r["trial_spoofing_by_plc"]["events"]
+        w = r["trial_spoofing_by_plc"]["windows"]
+        e2 = ev.get("PLC-2", {"correct": 0, "triggered": 0})
+        e3 = ev.get("PLC-3", {"correct": 0, "triggered": 0})
+        resample_rows.append([
+            r["random_state"], f"{r['validation_macro_f1']:.3f}", f"{r['trial_macro_f1']:.3f}",
+            f"{w.get('PLC-2', {'recall': 0.0})['recall']:.2f} ({e2['correct']}/{e2['triggered']})",
+            f"{w.get('PLC-3', {'recall': 0.0})['recall']:.2f} ({e3['correct']}/{e3['triggered']})",
+        ])
+
+    temp = summary["temperature"]
+    temp_str = "none" if temp is None else f"{temp:.3f}"
+    latency = summary["scoring_time_ms"]
+
+    return README.format(
+        val_mf1=val_res["macro_f1"], val_base=baselines["validation"],
+        known_mf1=results["validation_known_source"]["macro_f1"], known_base=baselines["validation_known_source"],
+        trial_mf1=tr_res["macro_f1"], trial_base=baselines["trial"],
+        trial_ev_ok=tr_res["events"]["correct"], trial_ev_trig=tr_res["events"]["triggered"],
+        trial_ev_tot=tr_res["events"]["total"], trial_untrig=tr_res["events"]["total"] - tr_res["events"]["triggered"],
+        trial_trig_mf1=tr_res["triggered"]["macro_f1"], trial_trig_ll=tr_res["triggered"]["log_loss"],
+        plc2_win=p2_w, plc2_ev=f"{p2_e['correct']}/{p2_e['triggered']} triggered, {p2_e['total']} total",
+        plc3_win=p3_w, plc3_ev=f"{p3_e['correct']}/{p3_e['triggered']} triggered, {p3_e['total']} total",
+        val_spoof_prec=val_res["per_class"]["sensor_spoofing"]["precision"],
+        val_norm_fp=val_res["normal_false_positives"]["total"],
+        trial_spoof_prec=tr_res["per_class"]["sensor_spoofing"]["precision"],
+        trial_norm_fp=tr_res["normal_false_positives"]["total"],
+        tel_only_trial=summary["ablation"]["Telemetry-only (raw sensors)"]["trial"]["macro_f1"],
+        mod_only_trial=summary["ablation"]["Modbus-only (+ raw setpoints)"]["trial"]["macro_f1"],
+        mlflow_run=summary["mlflow_run_id"], experiment=summary["experiment"],
+        sources=source_lines(snapshots),
+        split_table=table(
+            ["Split", "Baseline mF1", "Macro F1", "Triggered mF1", "Triggered log-loss", "Triggered Brier",
+             "Events (1st alert)", "Normal FP"], split_rows),
+        per_class_table=table(["Class", "Precision", "Recall", "F1", "Support"], per_class_rows),
+        confusion_table=table(["", *CLASSES], [[c, *row] for c, row in zip(CLASSES, tr_res["confusion_matrix"])]),
+        importance_table=table(["Feature", "Mean macro F1 drop"], importance_rows),
+        ablation_table=table(
+            ["Feature set", "validation mF1 (trig mF1/ll)", "validation_known_source mF1 (trig mF1/ll)",
+             "trial mF1 (trig mF1/ll)"], ablation_rows),
+        resample_table=table(["Random state", "validation mF1", "trial mF1", "PLC-2 spoof (ev)", "PLC-3 spoof (ev)"],
+                             resample_rows),
+        temperature=temp_str, n_features=len(FEATURES),
+        feature_list=", ".join(f"`{f}`" for f in FEATURES), m2_cap=M2_CAP,
+        m3_med=latency["m3_only"]["median"], m3_max=latency["m3_only"]["max"],
+        all_med=latency["m1_m2_m3"]["median"], all_max=latency["m1_m2_m3"]["max"],
+    )
+
+
+def train(snapshots_dir: Path = SNAPSHOTS, out: Path = OUT) -> dict:
     import mlflow
 
-    snapshots = load_snapshots(SNAPSHOTS, SPLITS)
+    snapshots = load_snapshots(snapshots_dir, SPLITS)
     safe_bands = load_config(CONFIG).safe_bands
 
-    oof_m1, oof_m2, m2_scales = oof_signals(snapshots["train"], snapshots["sweep"])
-    m1_art = m1_train.fit(snapshots["train"])
-    m2_art = m2_train.fit({"train": snapshots["train"], "sweep": snapshots["sweep"]})
-
-    val_m1 = m1_score(m1_art, snapshots["validation"].table)
-    m1_thr = m1_train.find_threshold(snapshots["validation"], val_m1, m1_train.LIMIT)
-    val_m2 = m2_score(m2_art, snapshots["validation"].table)
-    m2_thrs = m2_train.find_thresholds(snapshots["validation"], val_m2, (m2_train.LIMIT,))[m2_train.LIMIT]
-
-    train_trig = trigger_mask(snapshots["train"], oof_m1, m1_thr, oof_m2, m2_thrs)
-    artifact = fit(snapshots["train"], oof_m2, m2_scales, safe_bands, FEATURES, trigger_flags=train_trig)
-
-    split_signals = {}
-    for name in MEASURED:
-        s1 = m1_score(m1_art, snapshots[name].table)
-        s2 = m2_score(m2_art, snapshots[name].table)
-        split_signals[name] = (s1, s2, trigger_mask(snapshots[name], s1, m1_thr, s2, m2_thrs))
-
-    results = {
-        name: evaluate_split(artifact, snapshots[name], split_signals[name][1], split_signals[name][2])
-        for name in MEASURED
-    }
-    baselines = {name: majority_class(snapshots["train"], snapshots[name])["macro_f1"] for name in MEASURED}
-
-    ablation_results = {}
-    for label, feats in ABLATIONS:
-        use_m1 = "m1_score" in feats
-        ab_art = fit(snapshots["train"], oof_m2, m2_scales, safe_bands, feats,
-                     m1_scores=oof_m1 if use_m1 else None, trigger_flags=train_trig)
-        ablation_results[label] = {
-            name: evaluate_split(ab_art, snapshots[name], split_signals[name][1], split_signals[name][2],
-                                 m1_scores=split_signals[name][0] if use_m1 else None)
-            for name in MEASURED
-        }
-
-    resample_results = []
-    for state in RESAMPLES:
-        r_art = fit(snapshots["train"], oof_m2, m2_scales, safe_bands, FEATURES,
-                    trigger_flags=train_trig, resample=state)
-        resample_results.append({
-            "random_state": state,
-            **{name: evaluate_split(r_art, snapshots[name], split_signals[name][1], split_signals[name][2])
-               for name in ("validation", "trial")},
-        })
-
-    latency = scoring_time_ms(artifact, m1_art, m2_art, snapshots["validation"])
-    snap_sources = sources(snapshots)
-
     with mlflow.start_run() as run:
-        summary = {
-            "mlflow_run_id": run.info.run_id,
-            "experiment": EXPERIMENT,
-            "snapshots": snap_sources,
-            "parameters": {**PARAMETERS, "m2_cap": M2_CAP, "oof_folds": OOF_FOLDS},
-            "features": list(FEATURES),
-            "m2_scales": {s: m2_scales[s] for s in ALARM_SENSORS},
-            "majority_class_macro_f1": baselines,
-            "splits": results,
-            "ablation": {label: {sp: {"macro_f1": d["macro_f1"], "triggered_macro_f1": d["triggered"]["macro_f1"],
-                                      "triggered_log_loss": d["triggered"]["log_loss"]}
-                                 for sp, d in sp_dict.items()}
-                         for label, sp_dict in ablation_results.items()},
-            "resamples": [{"random_state": r["random_state"],
-                           "validation_macro_f1": r["validation"]["macro_f1"],
-                           "trial_macro_f1": r["trial"]["macro_f1"],
-                           "trial_spoofing_by_plc": r["trial"]["spoofing_by_plc"]}
-                          for r in resample_results],
-            "scoring_time_ms": latency,
-            "sklearn_version": sklearn.__version__,
-        }
+        oof_m1, oof_m2, m2_scales = oof_signals(snapshots["train"], snapshots["sweep"])
+        m1_art = m1_train.fit(snapshots["train"])
+        m2_art = m2_train.fit({"train": snapshots["train"], "sweep": snapshots["sweep"]})
 
-        tr_res = results["trial"]
-        p2_w = tr_res["spoofing_by_plc"]["windows"].get("PLC-2", {"recall": 0.0})["recall"]
-        p3_w = tr_res["spoofing_by_plc"]["windows"].get("PLC-3", {"recall": 0.0})["recall"]
-        p2_e = tr_res["spoofing_by_plc"]["events"].get("PLC-2", {"correct": 0, "triggered": 0})
-        p3_e = tr_res["spoofing_by_plc"]["events"].get("PLC-3", {"correct": 0, "triggered": 0})
+        val_m1 = m1_score(m1_art, snapshots["validation"].table)
+        m1_thr = m1_train.find_threshold(snapshots["validation"], val_m1, m1_train.LIMIT)
+        val_m2 = m2_score(m2_art, snapshots["validation"].table)
+        m2_thrs = m2_train.find_thresholds(snapshots["validation"], val_m2, (m2_train.LIMIT,))[m2_train.LIMIT]
 
-        split_rows = []
+        train_trig = train_trigger_mask(snapshots["train"], oof_m1, oof_m2, m2_scales)
+        fitted = fit(snapshots["train"], oof_m2, m2_scales, safe_bands, FEATURES, trigger_flags=train_trig)
+
+        split_signals = {}
         for name in MEASURED:
-            r = results[name]
-            split_rows.append([
-                f"`{name}`", f"{baselines[name]:.3f}", f"{r['macro_f1']:.3f}",
-                f"{r['triggered']['macro_f1']:.3f}", f"{r['triggered']['log_loss']:.3f}",
-                f"{r['triggered']['brier']:.3f}",
-                f"{r['events']['correct']}/{r['events']['triggered']}",
-                f"{r['normal_false_positives']['total']} ({r['normal_false_positives']['in_settling']} settle, {r['normal_false_positives']['in_maintenance']} maint)",
-            ])
+            s1 = m1_score(m1_art, snapshots[name].table)
+            s2 = m2_score(m2_art, snapshots[name].table)
+            split_signals[name] = (s1, s2, trigger_mask(snapshots[name], s1, m1_thr, s2, m2_thrs))
 
-        per_class_rows = [
-            [cls, f"{tr_res['per_class'][cls]['precision']:.3f}", f"{tr_res['per_class'][cls]['recall']:.3f}",
-             f"{tr_res['per_class'][cls]['f1']:.3f}", tr_res["per_class"][cls]["support"]]
-            for cls in CLASSES
-        ]
-        ablation_rows = [
-            [label, f"{d['validation']['macro_f1']:.3f}", f"{d['validation_known_source']['macro_f1']:.3f}",
-             f"{d['trial']['macro_f1']:.3f}", f"{d['trial']['triggered']['log_loss']:.3f}"]
-            for label, d in ablation_results.items()
-        ]
-        resample_rows = [
-            [r["random_state"], f"{r['validation']['macro_f1']:.3f}", f"{r['trial']['macro_f1']:.3f}",
-             f"{r['trial']['spoofing_by_plc']['windows'].get('PLC-2', {'recall': 0.0})['recall']:.2f}",
-             f"{r['trial']['spoofing_by_plc']['windows'].get('PLC-3', {'recall': 0.0})['recall']:.2f}"]
-            for r in resample_results
-        ]
-
-        text = README.format(
-            val_mf1=results["validation"]["macro_f1"], val_base=baselines["validation"],
-            known_mf1=results["validation_known_source"]["macro_f1"], known_base=baselines["validation_known_source"],
-            trial_mf1=tr_res["macro_f1"], trial_base=baselines["trial"],
-            trial_ev_ok=tr_res["events"]["correct"], trial_ev_tot=tr_res["events"]["triggered"],
-            trial_trig_ll=tr_res["triggered"]["log_loss"],
-            plc2_win=p2_w, plc2_ev=f"{p2_e['correct']}/{p2_e['triggered']} events",
-            plc3_win=p3_w, plc3_ev=f"{p3_e['correct']}/{p3_e['triggered']} events",
-            tel_only_trial=ablation_results["Telemetry-only"]["trial"]["macro_f1"],
-            mod_only_trial=ablation_results["Modbus-only"]["trial"]["macro_f1"],
-            mlflow_run=run.info.run_id, experiment=EXPERIMENT,
-            sources=source_lines(snapshots),
-            split_table=table(
-                ["Split", "Baseline mF1", "Macro F1", "Triggered mF1", "Triggered log-loss", "Triggered Brier",
-                 "Events (1st alert)", "Normal FP"], split_rows),
-            per_class_table=table(["Class", "Precision", "Recall", "F1", "Support"], per_class_rows),
-            confusion_table=table(["", *CLASSES], [[c, *row] for c, row in zip(CLASSES, tr_res["confusion_matrix"])]),
-            ablation_table=table(
-                ["Feature set", "validation mF1", "validation_known_source mF1", "trial mF1", "trial trig log-loss"],
-                ablation_rows),
-            resample_table=table(["Random state", "validation mF1", "trial mF1", "PLC-2 spoof", "PLC-3 spoof"],
-                                 resample_rows),
-            n_features=len(FEATURES), feature_list=", ".join(f"`{f}`" for f in FEATURES), m2_cap=M2_CAP,
-            m3_med=latency["m3_only"]["median"], m3_max=latency["m3_only"]["max"],
-            all_med=latency["m1_m2_m3"]["median"], all_max=latency["m1_m2_m3"]["max"],
-        )
+        fitted["feature_importances"] = compute_importances(fitted, snapshots["validation"], split_signals["validation"][1])
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
             model_path = tmp_dir / "m3.joblib"
-            joblib.dump(artifact, model_path)
-            load(model_path)  # verify feature_version contract before publishing
+            joblib.dump(fitted, model_path, compress=3)
+            artifact = load(model_path)  # measure the reloaded file, not the in-memory object
+
+            results = {
+                name: evaluate_split(artifact, snapshots[name], split_signals[name][1], split_signals[name][2])
+                for name in MEASURED
+            }
+            baselines = {name: majority_class(snapshots["train"], snapshots[name])["macro_f1"] for name in MEASURED}
+
+            ablation_results = {}
+            for label, feats in ABLATIONS:
+                if label == "Fused + M2 (published)":
+                    ablation_results[label] = results
+                    continue
+                use_m2 = "m2_alarm_norm" in feats
+                ab_art = fit(snapshots["train"], oof_m2 if use_m2 else None, m2_scales if use_m2 else None,
+                             safe_bands, feats, trigger_flags=train_trig)
+                ablation_results[label] = {
+                    name: evaluate_split(ab_art, snapshots[name], split_signals[name][1] if use_m2 else None,
+                                         split_signals[name][2])
+                    for name in MEASURED
+                }
+            ablation_results["Fused + M1 + M2"] = _ablation_with_m1(
+                snapshots["train"], oof_m1, oof_m2, m2_scales, safe_bands, train_trig, snapshots, split_signals,
+            )
+
+            resample_results = []
+            # ponytail: reuses fixed oof_m2 residuals across resamples instead of refitting M2 25 times;
+            # measures M3 training-day spread only, not M2 spread.
+            for state in RESAMPLES:
+                r_art = fit(snapshots["train"], oof_m2, m2_scales, safe_bands, FEATURES,
+                            trigger_flags=train_trig, resample=state)
+                resample_results.append({
+                    "random_state": state,
+                    **{name: evaluate_split(r_art, snapshots[name], split_signals[name][1], split_signals[name][2])
+                       for name in ("validation", "trial")},
+                })
+
+            latency = scoring_time_ms(artifact, m1_art, m2_art, snapshots["validation"])
+            snap_sources = sources(snapshots)
+            tr_res = results["trial"]
+
+            summary = {
+                "mlflow_run_id": run.info.run_id,
+                "experiment": EXPERIMENT,
+                "snapshots": snap_sources,
+                "parameters": {**PARAMETERS, "m2_cap": M2_CAP, "oof_folds": OOF_FOLDS},
+                "temperature": artifact["temperature"],
+                "features": list(FEATURES),
+                "feature_importances": artifact["feature_importances"],
+                "m2_scales": {s: m2_scales[s] for s in ALARM_SENSORS},
+                "majority_class_macro_f1": baselines,
+                "splits": results,
+                "ablation": {
+                    label: {
+                        sp: {
+                            "macro_f1": d["macro_f1"],
+                            "triggered_macro_f1": d["triggered"]["macro_f1"],
+                            "triggered_log_loss": d["triggered"]["log_loss"],
+                            "triggered_brier": d["triggered"]["brier"],
+                            "events": d["events"],
+                        }
+                        for sp, d in sp_dict.items()
+                    }
+                    for label, sp_dict in ablation_results.items()
+                },
+                "resamples": [
+                    {
+                        "random_state": r["random_state"],
+                        "validation_macro_f1": r["validation"]["macro_f1"],
+                        "trial_macro_f1": r["trial"]["macro_f1"],
+                        "trial_spoofing_by_plc": r["trial"]["spoofing_by_plc"],
+                    }
+                    for r in resample_results
+                ],
+                "scoring_time_ms": latency,
+                "feature_version": FEATURE_VERSION,
+                "training_rows": artifact["training_rows"],
+                "sklearn_version": sklearn.__version__,
+            }
+
+            text = render_readme(summary, snapshots)
             res_dir = tmp_dir / "results"
             write_results(res_dir, summary, text)
             draw_confusion(tr_res["confusion_matrix"], res_dir / CHART)
             publish(
-                model_path, res_dir, OUT, CHART,
-                {**PARAMETERS, "m2_cap": M2_CAP, "oof_folds": OOF_FOLDS, "features": ",".join(FEATURES)},
+                model_path, res_dir, out, CHART,
+                {
+                    **PARAMETERS,
+                    "m2_cap": M2_CAP,
+                    "oof_folds": OOF_FOLDS,
+                    "temperature": str(artifact["temperature"]),
+                    "feature_version": FEATURE_VERSION,
+                    "training_rows": artifact["training_rows"],
+                    "sklearn_version": sklearn.__version__,
+                    "m2_scales": ",".join(f"{s}={m2_scales[s]:.6f}" for s in ALARM_SENSORS),
+                    "features": ",".join(FEATURES),
+                },
                 {
                     "validation_macro_f1": results["validation"]["macro_f1"],
                     "validation_known_source_macro_f1": results["validation_known_source"]["macro_f1"],

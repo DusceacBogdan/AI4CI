@@ -1,7 +1,7 @@
 """M3, the attack classifier: serving-only prediction (Milestone 2, section 4.1). training/m3.py trains it.
 
 Multi-class HistGradientBoostingClassifier on PLC-agnostic window features plus the capped, OOF-normalized M2 residual
-of the row's alarm sensor. Outputs class probabilities in CLASSES order for the Decision Maker.
+of the row's alarm sensor, calibrated with 1-parameter positive temperature scaling.
 """
 
 from __future__ import annotations
@@ -31,7 +31,13 @@ M2_CAP = 12.0
 PROB_CLIP = 1e-6
 
 
-def _softmax(logits: np.ndarray) -> np.ndarray:
+def default_operator_ranges() -> dict[str, tuple[int, int]]:
+    """Current operator ranges from common.registers, frozen into each trained artifact."""
+    return {r.name: r.operator_range for r in REGISTERS if r.operator_range is not None}
+
+
+def softmax(logits: np.ndarray) -> np.ndarray:
+    """Numerically stable row-wise softmax."""
     shifted = logits - logits.max(axis=1, keepdims=True)
     exp = np.exp(shifted)
     return exp / exp.sum(axis=1, keepdims=True)
@@ -46,17 +52,22 @@ def derived_features(
     m2_scores: Optional[np.ndarray],
     m2_scales: Optional[dict[str, float]],
     safe_bands: Optional[dict[str, dict[str, tuple[float, float]]]],
+    operator_ranges: Optional[dict[str, tuple[int, int]]] = None,
     m2_cap: float = M2_CAP,
 ) -> dict[str, np.ndarray]:
-    """PLC-agnostic summary features computed from window columns and caller-supplied M2 scores."""
+    """PLC-agnostic summary features computed from window columns and caller-supplied M2 scores.
+
+    Duplicates the setpoint and safe-band checks of evaluation/baselines.py so models/ stays isolated from evaluation/.
+    """
     plc = _col(table, "plc_id")
     n = len(plc)
+    ranges = default_operator_ranges() if operator_ranges is None else operator_ranges
 
     sp_out = np.zeros(n, dtype=float)
-    for register in REGISTERS:
-        if register.operator_range and f"sp_{register.name}" in table.column_names:
-            low, high = register.operator_range
-            value = _col(table, f"sp_{register.name}").astype(float)
+    for reg_name, (low, high) in ranges.items():
+        col_name = f"sp_{reg_name}"
+        if col_name in table.column_names:
+            value = _col(table, col_name).astype(float)
             sp_out = np.maximum(sp_out, ((value < low) | (value > high)).astype(float))
 
     band_out = np.zeros(n, dtype=float)
@@ -92,22 +103,18 @@ def matrix(
     m2_scores: Optional[np.ndarray] = None,
     m2_scales: Optional[dict[str, float]] = None,
     safe_bands: Optional[dict[str, dict[str, tuple[float, float]]]] = None,
+    operator_ranges: Optional[dict[str, tuple[int, int]]] = None,
     m2_cap: float = M2_CAP,
-    m1_scores: Optional[np.ndarray] = None,
 ) -> np.ndarray:
-    """Float64 feature matrix matching features order. Preserves NaN for missing sensors and M2 scores."""
+    """Float64 feature matrix matching features order. Raises ValueError if required M2 inputs are missing."""
     feature_list = tuple(features)
-    derived = derived_features(table, m2_scores, m2_scales, safe_bands, m2_cap)
-    columns = []
-    for name in feature_list:
-        if name == "m1_score":
-            if m1_scores is None:
-                raise ValueError("m1_scores must be provided when 'm1_score' is in features")
-            columns.append(np.asarray(m1_scores, dtype=float))
-        elif name in derived:
-            columns.append(derived[name])
-        else:
-            columns.append(_col(table, name).astype(float))
+    if "m2_alarm_norm" in feature_list and (m2_scores is None or not m2_scales):
+        raise ValueError("m2_scores and m2_scales are required when 'm2_alarm_norm' is in features")
+    if "sensor_out_of_band" in feature_list and not safe_bands:
+        raise ValueError("safe_bands is required when 'sensor_out_of_band' is in features")
+
+    derived = derived_features(table, m2_scores, m2_scales, safe_bands, operator_ranges, m2_cap)
+    columns = [derived[name] if name in derived else _col(table, name).astype(float) for name in feature_list]
     return np.column_stack(columns)
 
 
@@ -115,23 +122,26 @@ def predict_proba(
     artifact: dict,
     table: pa.Table,
     m2_scores: Optional[np.ndarray] = None,
-    m1_scores: Optional[np.ndarray] = None,
 ) -> np.ndarray:
-    """Predicted class probabilities of shape (N, len(CLASSES)), aligned to artifact['classes']."""
+    """Predicted class probabilities of shape (N, len(artifact['classes'])), aligned to artifact['classes']."""
     x = matrix(
         table,
         artifact["features"],
         m2_scores=m2_scores,
         m2_scales=artifact.get("m2_scales"),
         safe_bands=artifact.get("safe_bands"),
+        operator_ranges=artifact.get("operator_ranges"),
         m2_cap=artifact.get("m2_cap", M2_CAP),
-        m1_scores=m1_scores,
     )
+    classes = artifact["classes"]
     with threadpool_limits(1, "openmp"):
-        probs = artifact["model"].predict_proba(x)
+        raw = artifact["model"].predict_proba(x)
+        probs = np.zeros((len(x), len(classes)), dtype=float)
+        for col_i, cls_idx in enumerate(artifact["model"].classes_):
+            probs[:, int(cls_idx)] = raw[:, col_i]
         temperature = artifact.get("temperature")
         if temperature is not None:
-            probs = _softmax(np.log(np.clip(probs, PROB_CLIP, 1.0)) / float(temperature))
+            probs = softmax(np.log(np.clip(probs, PROB_CLIP, 1.0)) / float(temperature))
     return probs
 
 
@@ -139,8 +149,7 @@ def predict(
     artifact: dict,
     table: pa.Table,
     m2_scores: Optional[np.ndarray] = None,
-    m1_scores: Optional[np.ndarray] = None,
 ) -> np.ndarray:
     """Predicted class label for each row."""
     classes = np.asarray(artifact["classes"])
-    return classes[predict_proba(artifact, table, m2_scores=m2_scores, m1_scores=m1_scores).argmax(axis=1)]
+    return classes[predict_proba(artifact, table, m2_scores=m2_scores).argmax(axis=1)]
