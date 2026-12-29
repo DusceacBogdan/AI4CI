@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -29,7 +31,7 @@ from models import m3 as m3_serving
 from tests.test_etl import record
 from tests.test_evaluation import PLCS, flags
 from tests.test_features import LEVEL_STOP, at, command
-from tests.test_m2 import steady
+from tests.test_m2 import few_trees, snapshots, splits, steady  # noqa: F401  (all but steady are fixtures)
 from training import m1 as m1_train
 from training import m2 as m2_train
 from training import m3 as m3_train
@@ -635,24 +637,225 @@ def test_reliability_compares_the_probability_with_the_share_of_attacks():
     assert [g["share_of_attacks"] for g in groups] == [0, 0.5, None, 1]
 
 
-def test_m3_published_readme_matches_summary_when_present():
-    readme_path = REPO / "docs" / "results" / "m3" / "README.md"
-    summary_path = REPO / "docs" / "results" / "m3" / "summary.json"
-    chart_path = REPO / "docs" / "results" / "m3" / "confusion-matrix.png"
-    if not readme_path.exists():
-        pytest.skip("docs/results/m3/ not built yet")
-    text = readme_path.read_text(encoding="utf-8")
-    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+# The results page
+
+def check_text(text: str, summary: dict) -> None:
+    """The headline, the bullets and the rows of every table have the numbers of the summary."""
+    splits, by_rule, trial = summary["splits"], summary["rules"], summary["splits"]["trial"]  # noqa: F811
+    false = [a for a in summary["alarms"] if a["true_class"] == NORMAL]
+    real, moments = [a for a in summary["alarms"] if a not in false], ("first_window", "2_windows_later", "end")
+
+    def row(*cells) -> str:
+        return "| " + " | ".join(map(str, cells)) + " |\n"
+
+    def better(split) -> float:
+        return max(form["macro_f1"] for form in by_rule[split].values())
+
+    def right(who) -> list[int]:
+        return [sum(a["moments"][m][who] == a["true_class"] for a in real) for m in moments]
+
+    def called(who) -> list[int]:
+        return [sum(a["moments"][m][who] != NORMAL for a in false) for m in moments]
+
+    def in_words(counts) -> str:
+        return "{} in the first window, {} after 2 more windows and {} at the end".format(*counts)
+
+    def f1_row(split, label, r) -> str:
+        return row(f"`{split}`", label, f"{r['macro_f1']:.3f}", *(f"{c['f1']:.3f}" for c in r["per_class"].values()),
+                   r["normal_false_positives"]["total"])
+
     assert "{" not in text and "| nan" not in text.lower() and "\u2014" not in text
-    assert chart_path.exists() and chart_path.stat().st_size > 1000
+    for expected in (
+            f"M3 reaches a macro F1 of **{trial['macro_f1']:.3f}** per window. Simple rules reach "
+            f"**{better('trial'):.3f}** in the better of two forms: ",
+            *(f"On `{split}`: M3 {r['macro_f1']:.3f}, the rules {better(split):.3f}, the majority class "
+              f"{summary['majority_class_macro_f1'][split]:.3f} (" for split, r in splits.items()),
+            f"attack on `trial`: {len(real)}.** M3 gives the right class to {in_words(right('m3'))}. For the second "
+            f"form of the rules it is {in_words(right('rules'))}.",
+            f"alarms on `trial`: {len(false)}.** M3 calls an attack: {in_words(called('m3'))}. For the second form of "
+            f"the rules it is {in_words(called('rules'))}.",
+            f"M3 {trial['normal_false_positives']['total']}, "
+            f"the rules {by_rule['trial']['rules']['normal_false_positives']['total']}, their second form "
+            f"{by_rule['trial']['rules_recent_change']['normal_false_positives']['total']}.",
+            *(f"At {plc}, M3 finds {w['recall']:.2f} of the {w['rows']} windows and names {e['correct']} of "
+              f"{e['triggered']} flagged attacks" for plc, w in trial["spoofing_by_plc"]["windows"].items()
+              for e in (trial["spoofing_by_plc"]["events"][plc],)),
+            f"changed at most {summary['recent_change_windows']} windows ago",
+            *(f"{r['triggered']['macro_f1']:.3f} | {r['triggered']['log_loss']:.3f} | {r['triggered']['brier']:.3f} | "
+              f"{r['events']['correct']}/{r['events']['triggered']} ({r['events']['total']} total) | "
+              f"{r['normal_false_positives']['total']} (" for r in splits.values()),
+            *(f1_row(split, "M3", r) for split, r in splits.items()),
+            *(f1_row(split, label, by_rule[split][form]) for split in splits for form, label in (
+                ("rules", "Rules"), ("rules_recent_change", "Rules, second form"))),
+            *(row(name, *line) for name, line in zip(m3_serving.CLASSES, trial["confusion_matrix"])),
+            row(f"M3: attack alarms with the right class ({len(real)})", *right("m3")),
+            row(f"Rules, second form: attack alarms with the right class ({len(real)})", *right("rules")),
+            row(f"M3: false alarms called an attack ({len(false)})", *called("m3")),
+            row(f"Rules, second form: false alarms called an attack ({len(false)})", *called("rules")),
+            *(row(f"{g['from']:g} to {g['to']:g}", g["number"], f"{g['mean_probability']:.3f}",
+                  f"{g['share_of_attacks']:.3f}") for g in summary["reliability"] if g["number"]),
+            *(row(plc, *(f"{n['missed']} of {n['windows']}" for n in (parts["all"], parts["late"])))
+              for plc, parts in summary["missed_spoofing"].items()),
+            *(row(f"`{name}`", f"{fall:.4f}".replace("-0.0000", "0.0000"))
+              for name, fall in summary["feature_importances"].items()),
+            *(row(label, *(f"{r['macro_f1']:.3f} ({r['triggered_macro_f1']:.3f}/{r['triggered_log_loss']:.3f})"
+                           for r in arm.values())) for label, arm in summary["ablation"].items()),
+            *(f"| {r['random_state']} | {r['validation_macro_f1']:.3f} | {r['trial_macro_f1']:.3f} | "
+              for r in summary["resamples"]),
+            f"(`T = {summary['temperature']:.3f}`)",
+            f"last 41 windows takes {summary['scoring_time_ms']['m3_only']['median']:.1f} ms"):
+        assert expected in text, expected
+
+
+@pytest.fixture
+def small_run(snapshots, tmp_path, monkeypatch):  # noqa: F811
+    """The settings for python -m training.m3 on short runs, with few trees and results in tmp_path."""
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"file:{tmp_path / 'mlruns'}")
+    monkeypatch.setenv("MLFLOW_TRACKING_PASSWORD", "hunter2")
+    monkeypatch.setattr(m3_train, "SNAPSHOTS", snapshots)
+    monkeypatch.setattr(m3_train, "OUT", tmp_path / "m3")
+    monkeypatch.setattr(m3_train, "RESAMPLES", range(1))
+    monkeypatch.setattr(m3_train, "IMPORTANCE_REPEATS", 1)
+    monkeypatch.setitem(m3_train.PARAMETERS, "max_iter", 20)
+    assert m2_train.LIMIT == 1
+    monkeypatch.setattr(m2_train, "LIMIT", 48)  # two false alarms in the hour of validation
+    return tmp_path / "m3"
+
+
+def test_the_command_writes_results_and_a_failed_upload_keeps_them(
+        small_run, splits, tmp_path, monkeypatch, capsys):  # noqa: F811
+    import mlflow
+
+    given, render = [], m3_train.render_readme
+    monkeypatch.setattr(m3_train, "render_readme", lambda *args, **kw: given.append(args) or render(*args, **kw))
+    m3_train.main([])
+    output = capsys.readouterr()
+    summary, text = json.loads((small_run / "summary.json").read_text()), (small_run / "README.md").read_text()
+    assert summary["mlflow_run_id"] in output.out and "hunter2" not in output.out + output.err + text
+    assert set(summary["snapshots"]) == set(m3_train.SPLITS) and not {"test", "sweep_validation"} & set(m3_train.SPLITS)
+    check_text(text, summary)
+
+    # The new sections again, from the model in MLflow.
+    client = mlflow.MlflowClient(f"file:{tmp_path / 'mlruns'}")
+    artifact = load(client.download_artifacts(summary["mlflow_run_id"], "model/m3.joblib", str(tmp_path)))
+    m1_art, m2_art = m1_train.fit(splits["train"]), m2_train.fit(splits)
+    val, trial = splits["validation"], splits["trial"]
+    m1_limit = m1_train.find_threshold(val, m1_train.score(m1_art, val.table), m1_train.LIMIT)
+    m2_limits = m2_train.find_thresholds(val, m2_serving.score(m2_art, val.table), (48,))[48]
+    for split in m3_train.MEASURED:
+        snap = splits[split]
+        m2_alarm = m2_serving.flag(m2_serving.score(m2_art, snap.table), m2_limits)
+        recent = rules(splits["train"], snap, m2_alarm & changed_recently(splits["train"], snap))
+        for form, predicted in (("rules", rules(splits["train"], snap, m2_alarm)), ("rules_recent_change", recent)):
+            assert summary["rules"][split][form]["macro_f1"] == pytest.approx(f1_score(
+                snap.column("label"), predicted, labels=m3_serving.CLASSES, average="macro", zero_division=0))
+            called = (predicted != NORMAL) & (snap.column("label") == NORMAL)
+            assert summary["rules"][split][form]["normal_false_positives"]["total"] == called.sum()
+    # recent and m2_alarm are those of trial, the last split.
+    p = m3_serving.predict_proba(artifact, trial.table, m2_serving.score(m2_art, trial.table))
+    static = m3_train.static_rules(trial)
+    flagged = np.any([static[m3_train.ANY_COMMAND], static[m3_train.SETPOINT], m2_alarm,
+                      m1_train.score(m1_art, trial.table) >= m1_limit], axis=0)
+    assert summary["alarms"] == per_alarm(trial, flagged, p, recent)
+    assert {NORMAL, SPOOFING} < {a["true_class"] for a in summary["alarms"]}
+    assert summary["reliability"] == reliability(
+        1 - p[flagged, 0], trial.column("label")[flagged] != NORMAL, m3_train.RELIABILITY_BORDERS)
+    assert summary["missed_spoofing"] == missed_spoofing(trial, np.array(m3_serving.CLASSES)[p.argmax(axis=1)])
+    assert set(summary["missed_spoofing"]) == {"PLC-2", "PLC-3"}
+
+    check_made_up_summaries(*given[0])
+
+    def fail(*_):
+        raise OSError("upload failed")
+
+    before = {path.name: path.read_bytes() for path in small_run.iterdir()}
+    monkeypatch.setattr(mlflow, "log_artifacts", fail)  # the last request
+    with pytest.raises(SystemExit) as exit_info:
+        m3_train.main([])
+    assert exit_info.value.code == 2 and capsys.readouterr().err.endswith("error: upload failed\n")
+    assert {path.name: path.read_bytes() for path in small_run.iterdir()} == before
+
+
+def check_made_up_summaries(summary: dict, snaps: dict) -> None:
+    """The text follows the numbers, whether M3 is better than the rules, about equal or worse."""
+    s = copy.deepcopy(summary)
+
+    def page() -> str:
+        return m3_train.render_readme(s, snaps, has_chart=False)
+
+    says = r"(?:forms: |\()(M3 is better|about equal|the rules are better)[.)]"
+    for m3, first, second, expected in (
+            (0.9, 0.8, 0.7, "M3 is better"), (0.805, 0.7, 0.8, "M3 is better"), (0.8, 0.7, 0.804, "about equal"),
+            (0.804, 0.8, 0.7, "about equal"), (0.8, 0.805, 0.7, "the rules are better"),
+            (0.8, 0.1, 0.9, "the rules are better")):
+        for split in m3_train.MEASURED:
+            s["splits"][split]["macro_f1"] = m3
+            s["rules"][split]["rules"]["macro_f1"], s["rules"][split]["rules_recent_change"]["macro_f1"] = first, second
+        assert re.findall(says, page()) == [expected] * 4, (m3, first, second)  # the answer and three splits
+
+    trial, by_rule = s["splits"]["trial"]["per_class"], s["rules"]["trial"]
+    for name, m3, first, second in zip(m3_serving.CLASSES, (0.9, 0.499, 0.5, 0.5, 0.5),
+                                       (0.8, 0.503, 0.505, 0.1, 0.4), (0.8, 0.1, 0.1, 0.9, 0.495)):
+        trial[name]["f1"], by_rule["rules"]["per_class"][name]["f1"] = m3, first
+        by_rule["rules_recent_change"]["per_class"][name]["f1"] = second
+    assert (f"M3 is better: `normal`, `{FLOOD}`. About equal: `{SCAN}`. The rules are better: `{SETPOINT}`, "
+            f"`{SPOOFING}`. The lowest F1 of M3 is that of `{SCAN}`: 0.499 (") in page()
+
+    published, other = s["ablation"][m3_train.PUBLISHED], s["ablation"]["Fused (no M1/M2)"]
+    for arm in s["ablation"].values():
+        for split in m3_train.MEASURED:
+            arm[split].update(macro_f1=0.7, triggered_macro_f1=0.6)
+    other["trial"]["macro_f1"], other["validation"]["triggered_macro_f1"] = 0.704, 0.605
+    assert ("On `validation`: `Fused (no M1/M2)` on flagged windows (0.605, published 0.600). "
+            "On `validation_known_source`: none. On `trial`: none.") in page()
+    other["trial"]["macro_f1"], published["validation"]["triggered_macro_f1"] = 0.8, 0.9
+    assert ("On `validation`: none. On `validation_known_source`: none. "
+            "On `trial`: `Fused (no M1/M2)` on all windows (0.800, published 0.700).") in page()
+
+    def group(low, high, number, mean, share) -> dict:
+        return {"from": low, "to": high, "number": number, "mean_probability": mean, "share_of_attacks": share}
+
+    s["reliability"] = [group(0, 0.5, 9, 0.1, 0.19), group(0.5, 0.8, 9, 0.7, 0.45), group(0.8, 1, 0, None, None)]
+    assert "differ by more than 0.1: 0.5 to 0.8 (mean 0.700, real 0.450)." in page()
+    s["reliability"] = s["reliability"][::2]
+    assert "differ by more than 0.1: none." in page() and "| 0.8 to 1 | 0 | none | none |" in page()
+
+    def alarm(true_class, m3, by_rule) -> dict:
+        return {"true_class": true_class, "moments": {
+            moment: {"m3": a, "rules": b}
+            for moment, a, b in zip(("first_window", "2_windows_later", "end"), m3, by_rule)}}
+
+    s["alarms"] = [alarm(SPOOFING, (NORMAL, SCAN, SPOOFING), (SPOOFING, SPOOFING, NORMAL)),
+                   alarm(FLOOD, (NORMAL, FLOOD, FLOOD), (FLOOD, FLOOD, FLOOD)),
+                   alarm(NORMAL, (NORMAL, SCAN, FLOOD), (SPOOFING, NORMAL, NORMAL))]
+    text = page()
+    for sentence in (
+            "attack on `trial`: 2.** M3 gives the right class to 0 in the first window, 1 after 2 more windows and 2 at "
+            "the end. For the second form of the rules it is 2 in the first window, 2 after 2 more windows and 1 at the "
+            "end.",
+            "alarms on `trial`: 1.** M3 calls an attack: 0 in the first window, 1 after 2 more windows and 1 at the end. "
+            "For the second form of the rules it is 1 in the first window, 0 after 2 more windows and 0 at the end."):
+        assert sentence in text
+
+
+def test_the_fixed_part_of_the_results_page_claims_no_direction():
+    # Every such word has to come from the numbers, so it cannot stand in the template.
+    fixed = m3_train.README.replace("the better form of the rules for each class", "")  # which one follows the numbers
+    assert not re.findall(r"(?i)\b(better|best|worse|worst|higher|lower|weak\w*|strong\w*|improve\w*|generaliz\w*|"
+                          r"main|earn\w*|hold up|reliable|only a few|most of)\b", fixed)
+
+
+def test_m3_published_readme_matches_summary_when_present():
+    results = REPO / "docs" / "results" / "m3"
+    if not (results / "README.md").exists():
+        pytest.skip("docs/results/m3/ not built yet")
+    text = (results / "README.md").read_text(encoding="utf-8")
+    summary = json.loads((results / "summary.json").read_text(encoding="utf-8"))
+    chart = results / m3_train.CHART
+    assert chart.exists() and chart.stat().st_size > 1000
     assert summary["temperature"] is not None and summary["temperature"] > 0
+    assert list(summary["features"]) == list(m3_serving.FEATURES)
     assert set(summary["feature_importances"]) == set(m3_serving.FEATURES)
     for split in m3_train.MEASURED:
-        r = summary["splits"][split]
-        assert f"{r['macro_f1']:.3f}" in text
-        assert f"{r['triggered']['macro_f1']:.3f}" in text
-        assert f"{r['triggered']['log_loss']:.3f}" in text
-        assert f"{r['events']['correct']}/{r['events']['triggered']}" in text
-    for label, ab in summary["ablation"].items():
-        assert label in text
-        assert f"{ab['trial']['macro_f1']:.3f}" in text
+        assert summary["splits"][split]["macro_f1"] > summary["majority_class_macro_f1"][split]
+    check_text(text, summary)
