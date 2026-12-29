@@ -75,17 +75,17 @@ def _synthetic_snapshot(runs: int = 25, windows_per_run: int = 14, seed: int = 0
                 safe = int(w == 2)
                 pump_on = 0.0 if w == 4 else 1.0  # pump off at w=4, on otherwise
                 n_readings, age = 6, 2.0
-                sp_dose = 55.0 if p == "PLC-2" else np.nan
-                sp_flow = 350.0 if p == "PLC-1" else np.nan
-                sp_lstart = 250.0 if p == "PLC-3" else np.nan
-                sp_lstop = 420.0 if p == "PLC-3" else np.nan
-                sp_press = 220.0 if p == "PLC-3" else np.nan
-                cl = 0.45 if p == "PLC-2" else np.nan
-                ph = 7.2 if p == "PLC-2" else np.nan
-                pr = (0.4 if p == "PLC-1" else 2.1) if p in ("PLC-1", "PLC-3") else np.nan
-                inflow = 20.0 if p in ("PLC-1", "PLC-2") else np.nan
-                outflow = 18.0 if p == "PLC-3" else np.nan
-                level = 3.2 if p == "PLC-3" else np.nan
+                sp_dose = float(55 + rng.integers(-2, 3)) if p == "PLC-2" else np.nan
+                sp_flow = float(350 + rng.integers(-5, 6)) if p == "PLC-1" else np.nan
+                sp_lstart = float(250 + rng.integers(-2, 3)) if p == "PLC-3" else np.nan
+                sp_lstop = float(420 + rng.integers(-2, 3)) if p == "PLC-3" else np.nan
+                sp_press = float(220 + rng.integers(-2, 3)) if p == "PLC-3" else np.nan
+                cl = float(0.45 + rng.normal(0, 0.01)) if p == "PLC-2" else np.nan
+                ph = float(7.2 + rng.normal(0, 0.01)) if p == "PLC-2" else np.nan
+                pr = float((0.4 if p == "PLC-1" else 2.1) + rng.normal(0, 0.01)) if p in ("PLC-1", "PLC-3") else np.nan
+                inflow = float(20.0 + rng.normal(0, 0.1)) if p in ("PLC-1", "PLC-2") else np.nan
+                outflow = float(18.0 + rng.normal(0, 0.1)) if p == "PLC-3" else np.nan
+                level = float(3.2 + rng.normal(0, 0.01)) if p == "PLC-3" else np.nan
                 m2_row = [np.nan] * len(m2_serving.SENSORS)
                 if p == "PLC-2":
                     m2_row[m2_serving.SENSORS.index("PLC-2 chlorine_mg_l")] = float(rng.uniform(0.001, 0.004))
@@ -136,9 +136,9 @@ def _synthetic_snapshot(runs: int = 25, windows_per_run: int = 14, seed: int = 0
                 rows["sp_level_start_sp"].append(sp_lstart)
                 rows["sp_level_stop_sp"].append(sp_lstop)
                 rows["sp_pressure_sp"].append(sp_press)
-                rows["sp_intake_pump_mode"].append(2.0 if p == "PLC-1" else np.nan)
-                rows["sp_dosing_pump_mode"].append(1.0 if p == "PLC-2" else np.nan)
-                rows["sp_outflow_pump_mode"].append(1.0 if p == "PLC-3" else np.nan)
+                rows["sp_intake_pump_mode"].append(float(rng.choice([1, 2])) if p == "PLC-1" else np.nan)
+                rows["sp_dosing_pump_mode"].append(float(rng.choice([0, 1])) if p == "PLC-2" else np.nan)
+                rows["sp_outflow_pump_mode"].append(float(rng.choice([1, 2])) if p == "PLC-3" else np.nan)
                 for s, val in (("chlorine_mg_l", cl), ("inflow_lps", inflow), ("outflow_lps", outflow),
                                ("ph", ph), ("pressure_bar", pr), ("tank_level_m", level)):
                     rows[f"{s}_mean"].append(val)
