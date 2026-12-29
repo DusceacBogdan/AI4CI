@@ -1,5 +1,5 @@
 {
-  "mlflow_run_id": "4b267ff4e3204ec8a619950396657bb5",
+  "mlflow_run_id": "cc22094f064747d5809ce344958d130d",
   "experiment": "m3",
   "snapshots": {
     "train": {
@@ -140,6 +140,7 @@
     "m2_cap": 12.0,
     "oof_folds": 5
   },
+  "temperature": 3.4878759974353915,
   "features": [
     "reads",
     "writes_single",
@@ -156,6 +157,22 @@
     "sensor_out_of_band",
     "m2_alarm_norm"
   ],
+  "feature_importances": {
+    "writes_single": 0.20076089989838036,
+    "registers": 0.17410698278541642,
+    "sp_out_of_range": 0.16042107490844068,
+    "reads": 0.10021384857190338,
+    "m2_alarm_norm": 0.08277347968857016,
+    "sensor_out_of_band": 0.01865313034584255,
+    "exceptions": 0.013284823413798285,
+    "write_gap_min_s": 0.0024057167528648725,
+    "new_source_registers": 5.1732471490661955e-05,
+    "writes_multiple": 0.0,
+    "unplanned_writes": 0.0,
+    "safe_mode": 0.0,
+    "safe_mode_any": 0.0,
+    "in_maintenance": -3.662729981153134e-05
+  },
   "m2_scales": {
     "PLC-2 chlorine_mg_l": 0.0029720000614838456,
     "PLC-3 pressure_bar": 0.006209066987162393
@@ -168,8 +185,8 @@
   "splits": {
     "validation": {
       "macro_f1": 0.858779192688403,
-      "log_loss": 0.24901636571244168,
-      "brier": 0.09100679684291145,
+      "log_loss": 0.22794835888757226,
+      "brier": 0.08220881490096049,
       "per_class": {
         "normal": {
           "precision": 0.9988195575701773,
@@ -242,8 +259,8 @@
       "triggered": {
         "rows": 807,
         "macro_f1": 0.6830134073480785,
-        "log_loss": 0.8504880484314606,
-        "brier": 0.4913970558488013
+        "log_loss": 0.8425146646650575,
+        "brier": 0.49164956243384506
       },
       "events": {
         "correct": 18,
@@ -260,7 +277,8 @@
         "events": {
           "PLC-2": {
             "correct": 4,
-            "triggered": 5
+            "triggered": 5,
+            "total": 5
           }
         }
       },
@@ -272,8 +290,8 @@
     },
     "validation_known_source": {
       "macro_f1": 0.859893364943046,
-      "log_loss": 0.2490441679908197,
-      "brier": 0.09105970856281578,
+      "log_loss": 0.2279834262443911,
+      "brier": 0.08226709794536542,
       "per_class": {
         "normal": {
           "precision": 0.9987959487215808,
@@ -346,8 +364,8 @@
       "triggered": {
         "rows": 804,
         "macro_f1": 0.684074122278133,
-        "log_loss": 0.8600316001917472,
-        "brier": 0.49951817668937015
+        "log_loss": 0.8526309343848627,
+        "brier": 0.5001327282657158
       },
       "events": {
         "correct": 18,
@@ -364,7 +382,8 @@
         "events": {
           "PLC-2": {
             "correct": 4,
-            "triggered": 5
+            "triggered": 5,
+            "total": 5
           }
         }
       },
@@ -376,8 +395,8 @@
     },
     "trial": {
       "macro_f1": 0.9108024262159269,
-      "log_loss": 0.2470586277180955,
-      "brier": 0.09016569597401382,
+      "log_loss": 0.22593969492999302,
+      "brier": 0.08134956395060325,
       "per_class": {
         "normal": {
           "precision": 0.9983587090998389,
@@ -450,8 +469,8 @@
       "triggered": {
         "rows": 3169,
         "macro_f1": 0.7620090053740964,
-        "log_loss": 0.6895106255683449,
-        "brier": 0.40112883516814324
+        "log_loss": 0.6771050158353837,
+        "brier": 0.398881820630006
       },
       "events": {
         "correct": 90,
@@ -472,11 +491,13 @@
         "events": {
           "PLC-2": {
             "correct": 16,
-            "triggered": 18
+            "triggered": 18,
+            "total": 19
           },
           "PLC-3": {
             "correct": 17,
-            "triggered": 18
+            "triggered": 18,
+            "total": 19
           }
         }
       },
@@ -488,89 +509,179 @@
     }
   },
   "ablation": {
-    "Modbus-only": {
+    "Modbus-only (+ raw setpoints)": {
       "validation": {
         "macro_f1": 0.7758668726234651,
         "triggered_macro_f1": 0.7621964841052451,
-        "triggered_log_loss": 0.44764389935492954
+        "triggered_log_loss": 0.4533169848971223,
+        "triggered_brier": 0.23841192205221864,
+        "events": {
+          "correct": 15,
+          "triggered": 20,
+          "total": 20
+        }
       },
       "validation_known_source": {
         "macro_f1": 0.7872083394367004,
         "triggered_macro_f1": 0.8284505265752096,
-        "triggered_log_loss": 0.45129044632385584
+        "triggered_log_loss": 0.45706251822534943,
+        "triggered_brier": 0.22503108978468522,
+        "events": {
+          "correct": 15,
+          "triggered": 20,
+          "total": 20
+        }
       },
       "trial": {
         "macro_f1": 0.7992701146467813,
         "triggered_macro_f1": 0.7525343893665327,
-        "triggered_log_loss": 1.16698684611948
+        "triggered_log_loss": 1.2001400953912067,
+        "triggered_brier": 0.5181455554036493,
+        "events": {
+          "correct": 60,
+          "triggered": 93,
+          "total": 95
+        }
       }
     },
-    "Telemetry-only": {
+    "Telemetry-only (raw sensors)": {
       "validation": {
         "macro_f1": 0.40817833407640175,
         "triggered_macro_f1": 0.4132378083455649,
-        "triggered_log_loss": 0.531648503770109
+        "triggered_log_loss": 0.5289364025279274,
+        "triggered_brier": 0.28458184102462425,
+        "events": {
+          "correct": 4,
+          "triggered": 20,
+          "total": 20
+        }
       },
       "validation_known_source": {
         "macro_f1": 0.41032072356870025,
         "triggered_macro_f1": 0.41775073028237586,
-        "triggered_log_loss": 0.4674029539294384
+        "triggered_log_loss": 0.46357003220899345,
+        "triggered_brier": 0.2462669732845543,
+        "events": {
+          "correct": 5,
+          "triggered": 20,
+          "total": 20
+        }
       },
       "trial": {
         "macro_f1": 0.39473045375410015,
         "triggered_macro_f1": 0.32511533416672916,
-        "triggered_log_loss": 1.377117291215261
+        "triggered_log_loss": 1.4280211860522676,
+        "triggered_brier": 0.6356609083942258,
+        "events": {
+          "correct": 7,
+          "triggered": 93,
+          "total": 95
+        }
       }
     },
     "Fused (no M1/M2)": {
       "validation": {
         "macro_f1": 0.7943276079014361,
         "triggered_macro_f1": 0.7703865257421162,
-        "triggered_log_loss": 0.4617808693417986
+        "triggered_log_loss": 0.45390608824551737,
+        "triggered_brier": 0.27284206612324613,
+        "events": {
+          "correct": 14,
+          "triggered": 20,
+          "total": 20
+        }
       },
       "validation_known_source": {
         "macro_f1": 0.7948629431293486,
         "triggered_macro_f1": 0.7694619020477043,
-        "triggered_log_loss": 0.4666637903789072
+        "triggered_log_loss": 0.4587559555962692,
+        "triggered_brier": 0.2754155028485007,
+        "events": {
+          "correct": 14,
+          "triggered": 20,
+          "total": 20
+        }
       },
       "trial": {
         "macro_f1": 0.7974534011314034,
         "triggered_macro_f1": 0.7354913527306552,
-        "triggered_log_loss": 0.6668122486650238
+        "triggered_log_loss": 0.6813542410396896,
+        "triggered_brier": 0.45714858784290663,
+        "events": {
+          "correct": 57,
+          "triggered": 93,
+          "total": 95
+        }
       }
     },
     "Fused + M2 (published)": {
       "validation": {
         "macro_f1": 0.858779192688403,
         "triggered_macro_f1": 0.6830134073480785,
-        "triggered_log_loss": 0.8504880484314606
+        "triggered_log_loss": 0.8425146646650575,
+        "triggered_brier": 0.49164956243384506,
+        "events": {
+          "correct": 18,
+          "triggered": 20,
+          "total": 20
+        }
       },
       "validation_known_source": {
         "macro_f1": 0.859893364943046,
         "triggered_macro_f1": 0.684074122278133,
-        "triggered_log_loss": 0.8600316001917472
+        "triggered_log_loss": 0.8526309343848627,
+        "triggered_brier": 0.5001327282657158,
+        "events": {
+          "correct": 18,
+          "triggered": 20,
+          "total": 20
+        }
       },
       "trial": {
         "macro_f1": 0.9108024262159269,
         "triggered_macro_f1": 0.7620090053740964,
-        "triggered_log_loss": 0.6895106255683449
+        "triggered_log_loss": 0.6771050158353837,
+        "triggered_brier": 0.398881820630006,
+        "events": {
+          "correct": 90,
+          "triggered": 93,
+          "total": 95
+        }
       }
     },
     "Fused + M1 + M2": {
       "validation": {
         "macro_f1": 0.8403069562686426,
         "triggered_macro_f1": 0.667601677379537,
-        "triggered_log_loss": 0.7878589658212998
+        "triggered_log_loss": 0.7776176335853364,
+        "triggered_brier": 0.48944451906471154,
+        "events": {
+          "correct": 18,
+          "triggered": 20,
+          "total": 20
+        }
       },
       "validation_known_source": {
         "macro_f1": 0.8376729717623945,
         "triggered_macro_f1": 0.6634191847496692,
-        "triggered_log_loss": 0.7958089516941057
+        "triggered_log_loss": 0.7861462566245407,
+        "triggered_brier": 0.4970347011479111,
+        "events": {
+          "correct": 18,
+          "triggered": 20,
+          "total": 20
+        }
       },
       "trial": {
         "macro_f1": 0.9100522538341373,
         "triggered_macro_f1": 0.7800719731138319,
-        "triggered_log_loss": 0.6334375944602755
+        "triggered_log_loss": 0.6175597494522302,
+        "triggered_brier": 0.3711052781483324,
+        "events": {
+          "correct": 83,
+          "triggered": 93,
+          "total": 95
+        }
       }
     }
   },
@@ -593,11 +704,13 @@
         "events": {
           "PLC-2": {
             "correct": 16,
-            "triggered": 18
+            "triggered": 18,
+            "total": 19
           },
           "PLC-3": {
             "correct": 17,
-            "triggered": 18
+            "triggered": 18,
+            "total": 19
           }
         }
       }
@@ -620,11 +733,13 @@
         "events": {
           "PLC-2": {
             "correct": 15,
-            "triggered": 18
+            "triggered": 18,
+            "total": 19
           },
           "PLC-3": {
             "correct": 17,
-            "triggered": 18
+            "triggered": 18,
+            "total": 19
           }
         }
       }
@@ -647,11 +762,13 @@
         "events": {
           "PLC-2": {
             "correct": 9,
-            "triggered": 18
+            "triggered": 18,
+            "total": 19
           },
           "PLC-3": {
             "correct": 17,
-            "triggered": 18
+            "triggered": 18,
+            "total": 19
           }
         }
       }
@@ -674,11 +791,13 @@
         "events": {
           "PLC-2": {
             "correct": 16,
-            "triggered": 18
+            "triggered": 18,
+            "total": 19
           },
           "PLC-3": {
             "correct": 16,
-            "triggered": 18
+            "triggered": 18,
+            "total": 19
           }
         }
       }
@@ -701,11 +820,13 @@
         "events": {
           "PLC-2": {
             "correct": 14,
-            "triggered": 18
+            "triggered": 18,
+            "total": 19
           },
           "PLC-3": {
             "correct": 17,
-            "triggered": 18
+            "triggered": 18,
+            "total": 19
           }
         }
       }
@@ -713,13 +834,15 @@
   ],
   "scoring_time_ms": {
     "m3_only": {
-      "median": 3.8190999998732877,
-      "max": 5.968599999505386
+      "median": 3.7434499995470105,
+      "max": 5.9793999998873915
     },
     "m1_m2_m3": {
-      "median": 15.648650000002817,
-      "max": 22.7681999995184
+      "median": 15.067549999912444,
+      "max": 22.938399999475223
     }
   },
+  "feature_version": 1,
+  "training_rows": 172800,
   "sklearn_version": "1.10.0"
 }
