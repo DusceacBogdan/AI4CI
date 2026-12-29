@@ -191,7 +191,7 @@ The first two commands read `train` and the two validation splits. M2 and M3 nee
 python -m evaluation.baselines    # writes docs/results/baselines/
 python -m training.m1             # writes docs/results/m1/ and an MLflow run
 python -m training.m2             # writes docs/results/m2/ and an MLflow run, about 2 minutes
-python -m training.m3             # writes docs/results/m3/ and an MLflow run, about 3 minutes
+python -m training.m3             # writes docs/results/m3/ and an MLflow run, about 6 minutes
 ```
 
 The baselines are static rules for the detection, persistence for M2 and the majority class for M3. Detection is measured per attack and per alarm, never per window. [`evaluation/metrics.py`](evaluation/metrics.py) defines the terms.
