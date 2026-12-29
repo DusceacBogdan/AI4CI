@@ -77,7 +77,7 @@ These numbers are metrics of the MLflow runs already. A small lead can be chance
 - **Thresholds.** The server returns the thresholds of the model files and no alarm. The trigger decides, because its three inputs share one false alarm limit. A threshold of `null` means that no score reaches it.
 - **Too few rows.** `/score` needs 5 windows and `/classify` 41. With fewer, the caller must say `"from_run_start": true`: these are all windows since the start of the run. Otherwise the answer is an error. A caller that sends only the newest window would else get answers that look right and miss every spoofing attack.
 - **Start of a run.** M1 and M3 answer from the first window on. The residuals of M2 are `null` until the run has 5 windows.
-- **Lost readings.** If a sensor has no reading in one of the 5 windows, its residual is `null`. M3 still answers, as in training.
+- **Lost readings.** If a sensor has no reading in a window, its residual is `null` there and in up to 4 windows after it. M3 still answers, as in training.
 - **Missing window.** An error that names the window. Ingestion writes a row for every window of a run, also without any event, so a gap is a fault of the caller.
 - **Refused with status 422 and one line:** another feature version, a PLC without a row in a window, a row twice, a gap, more than 41 windows, a feature that is missing or unknown (so also `label`), a `null` where a feature always has a value, `NaN` and infinity.
 

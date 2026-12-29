@@ -21,6 +21,7 @@ All project documents live in [`docs/`](docs/README.md).
 - [M1](docs/results/m1/README.md): the network anomaly detector next to the static rules
 - [M2](docs/results/m2/README.md): the process twin, its detection of spoofing and its prediction errors
 - [M3](docs/results/m3/README.md): the attack classifier next to simple rules, per window and per alarm
+- [Model server](docs/results/model-server/README.md): its answers next to direct calls, and the time of a request
 
 ## Quick start
 
@@ -205,9 +206,40 @@ M2 predicts the sensors and pumps of the whole plant one window ahead, with one 
 
 M3 gives each window a probability for normal operation and for each of the four attack types. It is a gradient boosting classifier on inputs that mean the same at every PLC. One of them is the residual of M2. Another one is the time since a setpoint changed. So M3 needs the rows of the last 41 windows of all PLCs, or all rows since the start of the run. It is compared with simple rules that count commands, check the setpoints and use the alarm of M2.
 
-[`models/m1.py`](models/m1.py), [`models/m2.py`](models/m2.py) and [`models/m3.py`](models/m3.py) hold what serving needs, next to the shared `load()` in [`models`](models/__init__.py). [`training/m2.py`](training/m2.py) fits M2 and chooses its thresholds, [`evaluation/m2.py`](evaluation/m2.py) measures its prediction errors, and [`training/m3.py`](training/m3.py) fits M3. The M2 residuals of a training day come from an M2 that has not learned from this day. [`evaluation/m3.py`](evaluation/m3.py) holds the simple rules and measures the alarms.
+[`models/m1.py`](models/m1.py), [`models/m2.py`](models/m2.py) and [`models/m3.py`](models/m3.py) hold what serving needs, next to the shared `load()` in [`models`](models/__init__.py) and the [model server](#model-registry-and-model-server). [`training/m2.py`](training/m2.py) fits M2 and chooses its thresholds, [`evaluation/m2.py`](evaluation/m2.py) measures its prediction errors, and [`training/m3.py`](training/m3.py) fits M3. The M2 residuals of a training day come from an M2 that has not learned from this day. [`evaluation/m3.py`](evaluation/m3.py) holds the simple rules and measures the alarms.
 
 All three trainings log parameters, metrics and the model file to MLflow at `http://localhost:5001`, in the experiments `m1`, `m2` and `m3`. `MLFLOW_PORT` changes the port and `MLFLOW_TRACKING_URI` the whole address. A user and a password belong in `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD`, not in the address. The charts need matplotlib: `pip install -e ".[notebook]" -c constraints.txt`.
+
+### Model registry and model server
+
+The registry in MLflow keeps numbered versions of M1, M2 and M3. The alias `champion` names the version in use, `challenger` the candidate to replace it.
+
+```bash
+python -m training.registry register                       # the published models of docs/results/
+python -m training.registry promote m1 m2 m3 --reason "how the test set was checked"
+python -m models                                           # serves the champions on http://127.0.0.1:8020
+python -m evaluation.model_server                          # in a second terminal: writes docs/results/model-server/
+```
+
+`register` makes a model the challenger if there is no champion yet, or if it beats the champion on the validation runs. It reads the MLflow run from `docs/results/<model>/summary.json`. That run must be in your own MLflow, so train the models here first if it is not. `promote` makes the challengers the champions. That is a decision by hand, after a check on the test set. The reason is stored with the version. To go back to an older version, move the alias `champion` in the MLflow page and call `/reload`.
+
+| Endpoint | Rows to send | Answer |
+| --- | --- | --- |
+| `POST /score` | The last 5 windows | M1 score per PLC, M2 residual per sensor, and the thresholds of both models |
+| `POST /classify` | The last 41 windows | Probability of all five classes per PLC, from M3 |
+| `GET /models` | | The versions in use |
+| `POST /reload` | | Loads the champions again. If one fails, all models in use stay and the status is 503 |
+
+The answers are for the newest window. Every answer names the model versions behind it. A request holds the rows of all three PLCs for each window, as ingestion stores them in `window_features`:
+
+```json
+{"feature_version": 1, "from_run_start": false,
+ "rows": [{"window_start": "2026-12-01T08:00:00Z", "plc_id": "PLC-1", "features": {"reads": 15, "...": 0}}]}
+```
+
+Set `from_run_start` to `true` if the run has fewer windows than needed, and send all of them. Without it, too few windows are an error, because the answer would miss attacks. An M2 residual is `null` in the first 4 windows of a run, and in a window without readings and up to 4 windows after it. Wrong rows get the status 422 and one line. The [brief](docs/briefs/model-server.md) has the details.
+
+After a new M2 is promoted, train M3 again, because M3 learns from the residuals of M2. MLflow has no login here, and the server runs code from the model files. So MLflow must only be reachable from hosts you trust.
 
 ## Repository layout
 
