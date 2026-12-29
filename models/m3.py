@@ -123,7 +123,7 @@ def matrix(
     operator_ranges: Optional[dict[str, tuple[int, int]]] = None,
     m2_cap: float = M2_CAP,
 ) -> np.ndarray:
-    """Float64 feature matrix matching features order. Raises ValueError if the ranges or required M2 inputs are missing."""
+    """Float64 feature matrix matching features order. Raises ValueError without the ranges or required M2 inputs."""
     feature_list = tuple(features)
     if "m2_alarm_norm" in feature_list and (m2_scores is None or not m2_scales):
         raise ValueError("m2_scores and m2_scales are required when 'm2_alarm_norm' is in features")

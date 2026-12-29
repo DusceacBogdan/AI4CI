@@ -15,6 +15,7 @@ import joblib
 import numpy as np
 import pyarrow as pa
 import pytest
+from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import f1_score
 
 from common.reference import Reference
@@ -434,16 +435,77 @@ def test_temperature_calibration_determinism_joblib_roundtrip_and_missing_class(
         with pytest.raises(ValueError, match="temperature must be positive"):
             m3_serving.predict_proba({**art1, "temperature": bad_t}, snap.table.slice(0, 6), m2_scores=m2_s[:6])
 
-    # Missing class in training must stay strictly 0.0 even under temperature scaling (T = 3.5)
-    starts = snap.column("window_start")
-    no_flood_mask = ~np.isin(starts, starts[snap.column("label") == FLOOD])  # whole windows
-    sub_snap = Snapshot(snap.table.filter(pa.array(no_flood_mask)), [], snap.manifest)
-    art_sub = m3_train.fit(sub_snap, m2_s[no_flood_mask], SCALES)
-    art_sub["temperature"] = 3.5
-    p_sub = m3_serving.predict_proba(art_sub, snap.table.slice(0, 6), m2_scores=m2_s[:6])
-    assert p_sub.shape == (6, len(m3_serving.CLASSES))
-    assert np.all(p_sub[:, m3_train.CLASS_INDEX[AttackType.COMMAND_FLOOD.value]] == 0.0)
-    assert np.allclose(p_sub.sum(axis=1), 1.0, atol=1e-6)
+    # A class that is missing in training stays strictly 0.0 even under temperature scaling (T = 3.5), and the others
+    # keep their columns. SETPOINT is in the middle of CLASSES, FLOOD at the end.
+    starts, labels = snap.column("window_start"), snap.column("label")
+    for missing in (SETPOINT, FLOOD):
+        kept = ~np.isin(starts, starts[labels == missing])  # whole windows
+        sub_snap = Snapshot(snap.table.filter(pa.array(kept)), [], snap.manifest)
+        art_sub = {**m3_train.fit(sub_snap, m2_s[kept], SCALES), "temperature": 3.5}
+        p_sub = m3_serving.predict_proba(art_sub, sub_snap.table, m2_scores=m2_s[kept])
+        assert p_sub.shape == (kept.sum(), len(m3_serving.CLASSES))
+        assert np.all(p_sub[:, m3_train.CLASS_INDEX[missing]] == 0.0)
+        assert np.allclose(p_sub.sum(axis=1), 1.0, atol=1e-6)
+        named, truth = np.array(m3_serving.CLASSES)[p_sub.argmax(axis=1)], labels[kept]
+        assert (named == truth)[truth != NORMAL].all(), missing  # each attack in its own column
+
+
+@pytest.fixture
+def seen(monkeypatch) -> list[tuple]:
+    """(method, x, y, sample weight) of every call of the classifier in M3."""
+    calls, fit, predict = [], HistGradientBoostingClassifier.fit, HistGradientBoostingClassifier.predict_proba
+
+    def record_fit(self, x, y, sample_weight=None):
+        calls.append(("fit", x, y, sample_weight))
+        return fit(self, x, y, sample_weight)
+
+    def record_predict(self, x):
+        calls.append(("predict", x, None, None))
+        return predict(self, x)
+
+    monkeypatch.setattr(HistGradientBoostingClassifier, "fit", record_fit)
+    monkeypatch.setattr(HistGradientBoostingClassifier, "predict_proba", record_predict)
+    return calls
+
+
+def test_the_classifier_gets_capped_residuals_and_class_weights(seen):
+    snap, m2_s = _synthetic_snapshot(seed=6)  # malicious setpoints have a residual of 16 scales
+    art = m3_train.fit(snap, m2_s, SCALES, trigger_flags=snap.column("label") != NORMAL)
+    m3_serving.predict_proba(art, snap.table, m2_scores=m2_s)
+    fits = [(y, weight) for method, _, y, weight in seen if method == "fit"]
+    assert len(fits) == 1 + 5 and len(seen) == 6 + 5 + 1  # the model, the folds of the temperature and the call above
+    residual = m3_serving.FEATURES.index("m2_alarm_norm")
+    assert art["m2_cap"] == 12.0 and {np.nanmax(x[:, residual]) for _, x, _, _ in seen} == {12.0}  # as in the brief
+    for y, weight in fits:
+        counts = np.bincount(y)
+        assert weight == pytest.approx((counts[0] / counts[y]) ** 0.25) and counts.min() > 0
+
+
+def test_the_temperature_comes_from_days_out_of_the_fold_and_flagged_rows(monkeypatch):
+    # The stub gives back the probabilities in x: normal, and the rest shared equally by the other four classes. Per day,
+    # 6 of 10 rows are normal where it says 0.9 (too sure), and 4 of 8 where it says 1/3 (too unsure). Normal is 36 times
+    # as likely as another class and should be 6 times: T = 2. Or it is 2 times and should be 4 times: T = 1/2.
+    class Stub:
+        classes_ = np.arange(5)
+
+        def __init__(self, **_):
+            pass
+
+        def fit(self, x, y, sample_weight):
+            self.days = set(x[:, 5])
+
+        def predict_proba(self, x):
+            assert not self.days & set(x[:, 5]), "a day of the training is measured"
+            return x[:, :5]
+
+    monkeypatch.setattr(m3_train, "HistGradientBoostingClassifier", Stub)
+    day = np.repeat(np.arange(4), 18)
+    sure = np.tile([True] * 10 + [False] * 8, 4)
+    y = np.tile([0] * 6 + [1, 2, 3, 4] + [0] * 4 + [1, 2, 3, 4], 4)
+    normal = np.where(sure, 0.9, 1 / 3)
+    x = np.column_stack([normal, *[(1 - normal) / 4] * 4, day])
+    assert m3_train._calibrate_temperature(x, y, day, sure) == pytest.approx(2, abs=0.001)
+    assert m3_train._calibrate_temperature(x, y, day, ~sure) == pytest.approx(0.5, abs=0.001)
 
 
 def test_a_flood_is_a_flood_with_any_function_code_at_any_plc_and_in_any_state():
@@ -773,6 +835,40 @@ def test_the_command_writes_results_and_a_failed_upload_keeps_them(
         m3_train.main([])
     assert exit_info.value.code == 2 and capsys.readouterr().err.endswith("error: upload failed\n")
     assert {path.name: path.read_bytes() for path in small_run.iterdir()} == before
+
+
+def test_the_training_hands_the_right_scores_and_rows_to_each_step(small_run, splits, seen, monkeypatch):  # noqa: F811
+    given = {}
+
+    def spy(name):
+        inner = getattr(m3_train, name)
+
+        def call(*args, **kw):
+            result = inner(*args, **kw)
+            given.setdefault(name, []).append((args, kw, result))
+            return result
+        monkeypatch.setattr(m3_train, name, call)
+
+    for name in ("oof_signals", "train_trigger_mask", "fit", "_calibrate_temperature", "compute_importances"):
+        spy(name)
+    m3_train.main([])
+    (_, _, (oof_m1, oof_m2, _)), = given["oof_signals"]
+    (_, _, flagged), = given["train_trigger_mask"]
+    assert 0 < flagged.sum() < len(flagged)
+    for args, kw, _ in given["fit"]:  # the published model, 3 ablations and a resample
+        assert kw["trigger_flags"] is flagged
+        assert args[1] is (oof_m2 if "m2_alarm_norm" in args[3] else None)
+    calibrated = [args[3] for args, _, _ in given["_calibrate_temperature"]]  # in the order of training
+    assert len(calibrated) == 6 and all(np.array_equal(rows, flagged) for rows in calibrated[:5])  # then the resample
+
+    m1_art, m2_art = m1_train.fit(splits["train"]), m2_train.fit(splits)
+    ((_, measured, scores), _, _), = given["compute_importances"]
+    assert measured.manifest["split"] == "validation"
+    assert np.array_equal(scores, m2_serving.score(m2_art, splits["validation"].table), equal_nan=True)
+    with_m1 = [(method, x) for method, x, _, _ in seen if x.shape[1] == len(m3_serving.FEATURES) + 1]
+    assert with_m1[0][0] == "fit" and np.array_equal(with_m1[0][1][:, -1], oof_m1)
+    for split, (method, x) in zip(m3_train.MEASURED, with_m1[-3:]):
+        assert method == "predict" and np.array_equal(x[:, -1], m1_train.score(m1_art, splits[split].table))
 
 
 def check_made_up_summaries(summary: dict, snaps: dict) -> None:
