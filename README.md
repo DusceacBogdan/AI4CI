@@ -20,6 +20,7 @@ All project documents live in [`docs/`](docs/README.md).
 - [Baselines](docs/results/baselines/README.md): static rules, persistence and majority class on the validation runs
 - [M1](docs/results/m1/README.md): the network anomaly detector next to the static rules
 - [M2](docs/results/m2/README.md): the process twin, its detection of spoofing and its prediction errors
+- [M3](docs/results/m3/README.md): the multi-class attack classifier, stream ablation and unseen PLC-3 spoofing recall
 
 ## Quick start
 
@@ -182,14 +183,15 @@ python -m etl replay --run-id RUN_ID --redis redis://localhost:6379/0 --as again
 - Labels are not copied. A snapshot of a replayed run labels every row `normal`, so do not train on it.
 - The new run id must differ from the old one. Otherwise ingestion drops everything as duplicates. A folder without `attacks.jsonl` does not tell its run id, so nothing warns you there.
 
-### Baselines, M1 and M2
+### Baselines, M1, M2 and M3
 
-The first two commands read `train` and the two validation splits. M2 needs all splits from above except `test`.
+The first two commands read `train` and the two validation splits. M2 and M3 need all splits from above except `test`.
 
 ```bash
 python -m evaluation.baselines    # writes docs/results/baselines/
 python -m training.m1             # writes docs/results/m1/ and an MLflow run
 python -m training.m2             # writes docs/results/m2/ and an MLflow run, about 2 minutes
+python -m training.m3             # writes docs/results/m3/ and an MLflow run, about 3 minutes
 ```
 
 The baselines are static rules for the detection, persistence for M2 and the majority class for M3. Detection is measured per attack and per alarm, never per window. [`evaluation/metrics.py`](evaluation/metrics.py) defines the terms.
