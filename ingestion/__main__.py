@@ -58,7 +58,8 @@ def run(argv) -> None:
         # No retries: a repeated XREADGROUP would skip the entries of a reply that got lost.
         client = redis.Redis.from_url(args.redis, retry=Retry(NoBackoff(), 0))
         client.ping()
-    except (redis.RedisError, ValueError) as exc:  # the message may quote the URL, so only name the error
+    except (redis.RedisError, ValueError, TypeError) as exc:  # TypeError: an unknown option in the URL
+        # The message may quote the URL, so only name the error.
         parser.exit(2, f"error: cannot reach Redis: {type(exc).__name__}\n")
     try:
         database = Database()

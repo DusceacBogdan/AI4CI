@@ -73,12 +73,13 @@ def test_setpoints_and_safe_mode_in_the_features_are_those_of_the_plant(monkeypa
 def test_a_sweep_is_built_twice_with_the_same_result(tmp_path, monkeypatch):
     monkeypatch.chdir(ROOT)
     scenario = tmp_path / "s.yaml"
-    scenario.write_text(json.dumps({"duration": "1h", "imperfections": {"loss": 0}}))  # JSON is valid YAML
+    scenario.write_text(json.dumps({"duration": "2h", "imperfections": {"loss": 0}}))  # JSON is valid YAML
     split = Split(first_seed=41, last_seed=41, scenario=str(scenario), sweep=True)
     build_split("small", split, tmp_path)
     table, attacks, manifest = load_snapshot(tmp_path / "small")
     run_id, again, _ = simulate_run(split, 41)
     assert table == again and attacks == [] and manifest["sweep"] is True and manifest["run_ids"] == [run_id]
+    assert {0, 1} == set(table["safe_mode_any"].to_pylist())  # simulate_run() passes the safe mode on
     plain = split.model_copy(update={"sweep": False})
     assert simulate_run(plain, 41)[1] != table  # the same settings without the steps
     assert simulate_run(split, 42)[1]["sp_dosing_rate_sp"] != table["sp_dosing_rate_sp"]

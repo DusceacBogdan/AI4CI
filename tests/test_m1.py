@@ -72,6 +72,22 @@ def test_the_same_training_gives_the_same_scores(snapshots, tmp_path):
         m1.load(tmp_path / "old.joblib")
 
 
+def test_the_inputs_are_those_of_the_brief():
+    assert sorted(m1.FEATURES) == [
+        "exceptions", "new_source_registers", "reads", "registers", "sources", "unplanned_writes", "write_gap_min_s",
+        "writes_multiple", "writes_single"]
+
+
+def test_the_spread_trains_once_with_every_random_state(monkeypatch):
+    states = []
+    monkeypatch.setattr(m1, "fit", lambda train, state=m1.RANDOM_STATE: states.append(state))
+    monkeypatch.setattr(m1, "at_limits", lambda *_: {
+        limit: {split: {"detected": len(states)} for split in m1.VALIDATION} for limit in m1.LIMITS})
+    spread = m1.random_state_spread({"train": None})
+    assert states == list(m1.RANDOM_STATES) and len(set(states)) > 1
+    assert spread[m1.LIMIT]["validation"] == list(range(1, len(states) + 1))
+
+
 def test_training_uses_attack_free_rows_only(snapshots, monkeypatch):
     train, seen = baselines.load_snapshots(snapshots)["train"], []
     monkeypatch.setattr(m1.IsolationForest, "fit", lambda self, X: seen.append(X) or self)
@@ -108,15 +124,31 @@ def test_the_commands_write_results_and_an_mlflow_run(snapshots, tmp_path, monke
         text = (tmp_path / name / "README.md").read_text()
         assert "{" not in text and "| nan" not in text and "\u2014" not in text
 
+    splits = baselines.load_snapshots(snapshots)
+    train, validation = splits["train"], splits["validation"]
+    expected = {"majority_class": baselines.majority_class(train, validation),
+                "persistence_mae": baselines.persistence(validation)}
+    assert {name: rules[name] for name in expected} == json.loads(json.dumps(expected))
+    baseline_text, m1_text = ((tmp_path / name / "README.md").read_text() for name in ("baselines", "m1"))
+    for split in m1.VALIDATION:
+        title = f"On `{split}`" + (":" if split == "validation" else ", where reconnaissance and flood come from the "
+                                   "address of the HMI:")
+        assert f"{title}\n\n{baselines.detection_table(rules['static_rules'][split])}\n" in baseline_text
+        table = baselines.detection_table({"M1": summary["m1"][split], **summary["static_rules"][split]})
+        assert f"{title}\n\n{table}\n" in m1_text
+
     client = mlflow.MlflowClient(f"file:{tmp_path / 'mlruns'}")
     run = client.get_run(summary["mlflow_run_id"])
     assert client.get_experiment(run.info.experiment_id).name == "m1" and run.info.status == "FINISHED"
     assert run.data.params["features"] == ",".join(m1.FEATURES) and run.data.params["train_seeds"] == "[41]"
     assert run.data.metrics["validation_event_recall"] == summary["m1"]["validation"]["event_recall"]
     path = client.download_artifacts(run.info.run_id, "model/m1.joblib", str(tmp_path))
-    artifact, validation = m1.load(path), baselines.load_snapshots(snapshots)["validation"]
+    artifact = m1.load(path)
     assert artifact["threshold"] == summary["threshold"] == m1.find_threshold(
         validation, m1.score(artifact, validation.table), m1.LIMIT) < inf
+    false = (m1.score(artifact, validation.table) >= artifact["threshold"]) & (validation.column("label") == "normal")
+    assert summary["flagged_normal_windows"] == {
+        "false_windows": false.sum(), "planned": validation.column("in_maintenance")[false].sum()}
     assert summary["mlflow_run_id"] in capsys.readouterr().out
 
 
@@ -141,10 +173,15 @@ def test_only_a_logged_training_replaces_the_results(snapshots, tmp_path, monkey
     assert {p.name: p.read_text() for p in out.iterdir()} == {"README.md": "old", m1.CHART: "old"}
 
     monkeypatch.setattr(m1, "draw", lambda *_: False)  # as without matplotlib
-    run_id = m1.train(splits, out)["mlflow_run_id"]
+    summary = m1.train(splits, out)
+    run_id = summary["mlflow_run_id"]
     assert sorted(p.name for p in out.iterdir()) == ["README.md", "summary.json"]
     logged = mlflow.MlflowClient().list_artifacts(run_id, "results")
     assert sorted(f.path for f in logged) == ["results/README.md", "results/summary.json"]
+
+    for limit, detected in ((1, 7), (m1.LIMIT, 8)):  # the sentence takes each number from its own limit
+        summary["detected_per_random_state"][limit] = {split: [detected] for split in m1.VALIDATION}
+    assert "on `validation`: 7. With 3 per day the number is 8." in m1.readme(splits, summary, False)
 
 
 def fail_with(exc, monkeypatch, capsys, uri="http://localhost:1") -> tuple[int, str]:

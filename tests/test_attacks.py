@@ -19,7 +19,7 @@ from common.schemas import (
     ModbusStatus, Stage, TelemetryEvent,
 )
 from simulator.__main__ import main
-from simulator.attacks import SPOOFED, STAGE_OF_PLC, setpoint_at
+from simulator.attacks import SPOOFED, STAGE_OF_PLC, _unknown_host, setpoint_at
 from simulator.config import load_config
 from simulator.run import Simulation, make_rngs, normal_traffic, play, simulate
 from simulator.traffic import Command
@@ -72,6 +72,15 @@ def test_same_seed_gives_the_same_attacks_and_another_seed_new_timings():
     starts = [{a.attack_type: a.start_ts for a in plan(seed)} for seed in (1, 2)]
     assert len(starts[0]) == len(starts[1]) == 4  # one attack of each type
     assert all(starts[0][t] != starts[1][t] for t in AttackType)
+
+
+def test_drawn_attacks_use_unknown_hosts_hit_every_plc_and_keep_their_distance():
+    cfg, rng = config(), np.random.default_rng(41)
+    assert not {_unknown_host(cfg, rng) for _ in range(3000)} & {str(a.ip) for a in cfg.assets}
+    plans = [Simulation(config(seed=seed, duration="1h", attacks=[attack("reconnaissance"), attack("command_flood")])
+                        ).attacks for seed in range(41, 61)]
+    assert {second.target_plc for _, second in plans} == {"PLC-1", "PLC-2", "PLC-3"}
+    assert all(second.start_ts - first.end_ts >= timedelta(minutes=10) for first, second in plans)
 
 
 @pytest.mark.parametrize("seed", [1, 19, 21])
@@ -491,7 +500,11 @@ def test_cli_replaces_the_labels_in_one_transaction_before_the_run(tmp_path, mon
 
     for key in ("POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB"):
         monkeypatch.setenv(key, "dummy")
-    monkeypatch.setattr("psycopg.connect", lambda **kwargs: FakeConnection())
+    def connect(**kwargs):
+        assert not kwargs.get("autocommit")  # it would leave half of the labels after a failure
+        return FakeConnection()
+
+    monkeypatch.setattr("psycopg.connect", connect)
     monkeypatch.setattr("simulator.__main__.play", lambda *args: log.append("run") or Counter())
     scenario = tmp_path / "s.yaml"
     scenario.write_text(json.dumps({"duration": "1h", "attacks": FOUR}))

@@ -20,6 +20,7 @@ from common.schemas import (
 )
 from simulator.__main__ import main
 from simulator.config import Config
+from simulator.plant import Plant
 from simulator.run import TELEMETRY_INTERVAL_S, Simulation, play, simulate, to_json
 from simulator.traffic import Command, engineering_writes, operator_writes
 
@@ -263,6 +264,7 @@ def test_calibration_drift_changes_only_that_field():
     {"plant__initial_level_m": 7.0},
     {"maintenance": [{"start": "08:25", "end": "08:10"}]},
     {"maintenance": [{"start": 1200, "end": "20:30"}]},
+    {"attacks": [{"type": "command_flood", "rate_multiplyer": 5}]},  # a misspelled key must not be ignored
 ])
 def test_config_rejects_bad_values(changes):
     with pytest.raises(ValidationError):
@@ -289,6 +291,39 @@ def test_normal_day_stays_in_safe_bands():
     for _, e in run.telemetry:
         for name, (lo, hi) in bands.get(e.stage, {}).items():
             assert lo <= getattr(e, name) <= hi, (e.ts, name, getattr(e, name))
+
+
+@pytest.mark.parametrize("level, setpoints, name, expected", [
+    (5.0, {}, "inflow", 0),  # automatic: full
+    (5.0, {"intake_pump_mode": 2}, "inflow", 35),  # manual on
+    (1.0, {}, "inflow", 35),  # automatic: empty
+    (1.0, {"intake_pump_mode": 0}, "inflow", 0),
+    (3.0, {}, "outflow", 18),
+    (3.0, {"outflow_pump_mode": 0}, "outflow", 0),
+    (0.1, {}, "outflow", 0),  # the pump must not run dry
+    (1.0, {}, "dosing_on", True),
+    (1.0, {"dosing_pump_mode": 0}, "dosing_on", False),
+])
+def test_pumps_follow_their_mode_and_the_tank_level(level, setpoints, name, expected):
+    plant = Plant(config(plant__initial_level_m=level).plant)
+    plant.setpoints.update(setpoints)
+    plant.update(demand_lps=18.0)
+    assert getattr(plant, name) == expected
+
+
+def test_a_full_tank_does_not_rise():
+    cfg = config().plant
+    plant = Plant(cfg.model_copy(update={"initial_level_m": cfg.tank_height_m}))
+    plant.setpoints.update(intake_pump_mode=2, outflow_pump_mode=0)
+    plant.update(demand_lps=18.0)
+    plant.advance(60)
+    assert plant.inflow > 0 and plant.level == cfg.tank_height_m
+
+
+def test_no_maintenance_write_before_the_run_starts():
+    cfg = config(start="2026-12-01T08:15:00Z")  # in the middle of a maintenance window
+    writes = [c.t for seed in range(20) for c in engineering_writes(cfg, np.random.default_rng(seed))]
+    assert writes and min(writes) >= 0
 
 
 def test_stopped_flow_reads_exactly_zero():

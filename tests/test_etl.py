@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+import redis
 
 import etl.snapshots
 from common.reference import load_reference
@@ -135,6 +136,13 @@ def test_a_split_is_built_twice_with_the_same_result(tmp_path, monkeypatch):
     assert run.run_id == manifest["run_ids"][1]
     rows = make_table(run.run_id, build_rows(REFERENCE, [e for _, e in run.telemetry + run.modbus]), run.attacks)
     assert table.slice(0, 300) == rows and attacks[:4] == run.attacks
+
+
+def test_the_manifest_says_if_the_code_was_not_committed(monkeypatch):
+    for status, dirty in ((" M x\n", True), ("", False)):
+        reply = type("Reply", (), {"stdout": status})
+        monkeypatch.setattr(etl.snapshots.subprocess, "run", lambda *args, **kwargs: reply)
+        assert etl.snapshots.git_state()["git_dirty"] is dirty
 
 
 def small_snapshot(folder, split="small"):
@@ -274,6 +282,25 @@ def test_replay_sends_every_event_once_in_time_order(tmp_path):
         lines = [fields["event"] for _, s, fields in client.entries if s == stream]
         assert len(lines) == len(set(lines)) == sent[stream]
         assert set(lines) == set((tmp_path / name).read_text().splitlines())
+
+
+def test_a_successful_replay_does_not_print_the_redis_url(tmp_path, monkeypatch, capsys):
+    class Client(FakeRedis):
+        def ping(self):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+    play(Simulation(config(duration="1m")), tmp_path)
+    monkeypatch.setattr(redis.Redis, "from_url", lambda url: Client())
+    url = "redis://:hunter2@localhost:6379/0"
+    main(["replay", "--dir", str(tmp_path), "--redis", url, "--as", "new", "--speed", "0"])
+    output = "".join(capsys.readouterr())
+    assert "events published" in output and "hunter2" not in output
 
 
 def test_replay_keeps_the_pace():

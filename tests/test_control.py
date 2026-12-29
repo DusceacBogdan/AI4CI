@@ -86,6 +86,16 @@ def test_safe_mode_freezes_setpoints_and_lowers_the_output():
     assert sim.plant.setpoints["dosing_rate_sp"] == 65
 
 
+def test_releasing_one_source_or_plc_keeps_the_others():
+    sim = Simulation(config(duration="1m"))
+    for plc, ip in (("PLC-1", HMI), ("PLC-2", OPERATOR)):
+        sim.set_plc_safe_mode(plc)
+        sim.block_source(ip)
+    sim.clear_plc_safe_mode("PLC-1")
+    sim.unblock_source(HMI)
+    assert sim.plant.safe_mode == {"PLC-2"} and sim.blocked == {OPERATOR}
+
+
 def test_api_actions_validate_input_and_can_be_repeated():
     sim = Simulation(config(duration="5m"))
     api = TestClient(create_app(sim))
@@ -136,6 +146,16 @@ def test_api_is_served_from_a_thread_until_the_run_ends():
         httpx.get(f"http://127.0.0.1:{port}/state")
 
 
+def test_api_listens_on_this_computer_only(monkeypatch):
+    def create_server(address):
+        assert address == ("127.0.0.1", 8010)
+        raise OSError  # so the test opens no port
+
+    monkeypatch.setattr(socket, "create_server", create_server)
+    with pytest.raises(OSError):
+        serve(Simulation(config(duration="1m")), 8010).__enter__()
+
+
 def free_port() -> int:
     with socket.create_server(("127.0.0.1", 0)) as s:
         return s.getsockname()[1]
@@ -168,7 +188,7 @@ def test_cli_serves_the_control_api_during_the_run_and_never_prints_the_redis_ur
         httpx.get(f"http://127.0.0.1:{port}/state")
 
 
-@pytest.mark.parametrize("when", ["ping", "xadd", "url", "out"])
+@pytest.mark.parametrize("when", ["ping", "xadd", "url", "option", "out"])
 def test_cli_failures_are_one_line_exit_2_and_do_not_show_the_url(when, monkeypatch, tmp_path, capsys):
     def broken(*args):
         raise redis.ConnectionError("Error 61 connecting to localhost:6379.\nConnection refused.")
@@ -180,6 +200,8 @@ def test_cli_failures_are_one_line_exit_2_and_do_not_show_the_url(when, monkeypa
         monkeypatch.setattr(redis.Redis, "from_url", lambda url: client)
     elif when == "url":
         args = ["--redis", "redis://:top-secret/x@localhost:6379/0"]  # redis-py quotes a part of this one
+    elif when == "option":
+        args = ["--redis", f"{URL}?nope=top-secret"]
     else:
         (tmp_path / "file").write_text("")
         args = ["--out", tmp_path / "file"]
