@@ -24,7 +24,7 @@ With redrawn days the second version has a macro F1 of 0.956 to 0.963 and 0.940 
 
 - **`writes`** replaces `writes_single` and `writes_multiple`. Every flood of `train` has function code 6, and M3 learned the code: it called floods with code 16 normal.
 - **`windows_since_change`**: windows since a setpoint in force of this PLC last changed. A spoofing attack changes a setpoint shortly before, a lost write or a slow drift does not. This part matters most. Without it, macro F1 falls to between 0.80 and 0.93.
-- **`sensor_out_of_reach`** replaces `sensor_out_of_band`: how far the alarm sensor is from the values that setpoints from the operator range lead to. The band flag gives the same F1 on average, but a wider spread (0.892 to 0.958 against 0.956 to 0.963).
+- **`sensor_out_of_reach`** replaces `sensor_out_of_band`: how far the alarm sensor is from the values that setpoints from the operator range lead to. Over the redrawn days, macro F1 on seeds 61 to 80 is 0.956 to 0.963, and 0.892 to 0.958 with the band flag. On seeds 41 to 60 the two are about equal.
 - **Fourth root instead of square root in the class weights.** The square root names alarms early but calls many normal windows spoofing. No weights do the opposite: 66 to 90 alarms named in the first window. The fourth root keeps most of both.
 
 **Tested and left out,** because no gain showed in both directions: the 99th percentile without a cap as residual scale, smaller trees, fewer inputs. Not tested, because the first version does without them: the flag for unknown sources and an M2 inside the file of M3.
