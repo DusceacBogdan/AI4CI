@@ -41,7 +41,7 @@ These numbers are metrics of the MLflow runs already. A small lead can be chance
 
 **`promote`** moves `champion` to the challenger and removes the alias `challenger`. The older version stays in the registry. The person who promotes has checked the model on the test set and says so in `--reason`. The reason is stored as a tag of the version. Without a challenger, the command is an error.
 
-**First champions.** Open question to the user: whether the published models become champions without a check on the test set, which has never been used. Nothing is promoted in the shared MLflow before the answer. The reason of the first champions names the choice.
+**First champions.** The published models become the first champions without a check on the test set. The user decided this on 2026-12-30, and [plan-changes.md](../plan-changes.md) logs it. It covers only the first champion of each model: M1 run `7252aa63`, M2 run `f2d07524`, M3 run `8c677429`. The reason is stored with each version. Until the final check, the evidence for them comes from the validation and trial days only.
 
 ## Server
 
