@@ -200,11 +200,13 @@ def test_derived_features_exact_math_guards_and_frozen_ranges():
     d_wide = m3_serving.derived_features(table, m2_s, SCALES, SAFE_BANDS, operator_ranges={"dosing_rate_sp": (0, 200)})
     assert d_wide["sp_out_of_range"].tolist() == [0.0, 0.0, 0.0, 0.0, 0.0]
 
-    # Missing required M2 / safe_bands inputs must raise, not silently return zeros/NaNs
+    # Missing required M2 / safe_bands / operator_ranges inputs must raise, not silently return zeros/NaNs
     with pytest.raises(ValueError, match="m2_scores"):
-        m3_serving.matrix(table, m3_serving.FEATURES, m2_scores=None, m2_scales=SCALES, safe_bands=SAFE_BANDS)
+        m3_serving.matrix(table, m3_serving.FEATURES, m2_scores=None, m2_scales=SCALES, safe_bands=SAFE_BANDS, operator_ranges={"dosing_rate_sp": (30, 70)})
     with pytest.raises(ValueError, match="safe_bands"):
-        m3_serving.matrix(table, m3_serving.FEATURES, m2_scores=m2_s, m2_scales=SCALES, safe_bands=None)
+        m3_serving.matrix(table, m3_serving.FEATURES, m2_scores=m2_s, m2_scales=SCALES, safe_bands=None, operator_ranges={"dosing_rate_sp": (30, 70)})
+    with pytest.raises(ValueError, match="operator_ranges"):
+        m3_serving.matrix(table, m3_serving.FEATURES, m2_scores=m2_s, m2_scales=SCALES, safe_bands=SAFE_BANDS, operator_ranges=None)
 
 
 def test_sample_weights_and_brier_multiclass():
@@ -296,13 +298,20 @@ def test_temperature_calibration_determinism_joblib_roundtrip_and_missing_class(
     assert np.array_equal(p_hot.argmax(axis=1), p_cold.argmax(axis=1))
     assert p_cold.max(axis=1).mean() > p_hot.max(axis=1).mean()
 
-    # Missing class in training must still return aligned (N, 5) probabilities with 0.0 in missing column
+    # Non-positive temperature must be rejected
+    for bad_t in (0.0, -1.0):
+        with pytest.raises(ValueError, match="temperature must be positive"):
+            m3_serving.predict_proba({**art1, "temperature": bad_t}, snap.table.slice(0, 6), m2_scores=m2_s[:6])
+
+    # Missing class in training must stay strictly 0.0 even under temperature scaling (T = 3.5)
     no_flood_mask = snap.column("label") != AttackType.COMMAND_FLOOD.value
     sub_snap = Snapshot(snap.table.filter(pa.array(no_flood_mask)), [], snap.manifest)
     art_sub = m3_train.fit(sub_snap, m2_s[no_flood_mask], SCALES, SAFE_BANDS)
+    art_sub["temperature"] = 3.5
     p_sub = m3_serving.predict_proba(art_sub, snap.table.slice(0, 6), m2_scores=m2_s[:6])
     assert p_sub.shape == (6, len(m3_serving.CLASSES))
     assert np.all(p_sub[:, m3_train.CLASS_INDEX[AttackType.COMMAND_FLOOD.value]] == 0.0)
+    assert np.allclose(p_sub.sum(axis=1), 1.0, atol=1e-6)
 
 
 def test_generalization_plc3_spoofing_known_source_and_shuffled_labels():
@@ -359,12 +368,12 @@ def test_evaluate_split_importances_draw_confusion_and_latency(tmp_path):
     assert m3_train.draw_confusion(ev["confusion_matrix"], chart) is True
     assert chart.exists() and chart.stat().st_size > 1000
 
-    # Latency check: M3 + M1 + M2 < 100 ms per 3-PLC window
+    # Latency check: M3 + M1 + M2 < 100 ms per 3-PLC window (both median and max)
     m1_art = m1_train.fit(snap)
     m2_art = m2_train.fit({"train": snap, "sweep": snap})
     lat = m3_train.scoring_time_ms(art, m1_art, m2_art, snap, windows=10)
-    assert lat["m3_only"]["median"] < 100.0
-    assert lat["m1_m2_m3"]["median"] < 100.0
+    assert lat["m3_only"]["median"] < 100.0 and lat["m3_only"]["max"] < 100.0
+    assert lat["m1_m2_m3"]["median"] < 100.0 and lat["m1_m2_m3"]["max"] < 100.0
 
 
 def test_cli_secrets_and_failed_run_preserves_old_results(tmp_path, monkeypatch, capsys):

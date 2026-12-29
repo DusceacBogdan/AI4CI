@@ -36,7 +36,7 @@ from models import load
 from models.m1 import score as m1_score
 from models.m2 import ALARM_SENSORS, AVERAGED, SENSORS, flag as m2_flag, plant_windows, score as m2_score
 from models.m3 import (
-    CLASSES, CONTEXT_FEATURES, FEATURES, M2_CAP, MODBUS_FEATURES, PROB_CLIP, default_operator_ranges, matrix,
+    CLASSES, CONTEXT_FEATURES, FEATURES, M2_CAP, MODBUS_FEATURES, NORMAL, PROB_CLIP, default_operator_ranges, matrix,
     predict_proba, softmax,
 )
 from simulator.config import load_config
@@ -282,9 +282,10 @@ def evaluate_split(
                 "rows": int(mask.sum()),
             }
 
-    norm_fp = (y == 0) & (pred != 0)
-    settle_mask = (~attack_free(snapshot)) & (y == 0)
-    maint_mask = (snapshot.column("in_maintenance") > 0) & (y == 0)
+    norm_idx = CLASS_INDEX[NORMAL]
+    norm_fp = (y == norm_idx) & (pred != norm_idx)
+    settle_mask = (~attack_free(snapshot)) & (y == norm_idx)
+    maint_mask = (snapshot.column("in_maintenance") > 0) & (y == norm_idx)
 
     return {
         "macro_f1": float(np.mean(f1s)),
@@ -331,9 +332,16 @@ def _ablation_with_m1(
                    safe_bands=safe_bands, operator_ranges=ranges, m2_cap=M2_CAP),
             s1,
         ])
-        probs = clf.predict_proba(x_ev)
+        raw = clf.predict_proba(x_ev)
+        probs = np.zeros((len(x_ev), len(CLASSES)), dtype=float)
+        present = np.zeros(len(CLASSES), dtype=bool)
+        for col_i, cls_idx in enumerate(clf.classes_):
+            probs[:, int(cls_idx)] = raw[:, col_i]
+            present[int(cls_idx)] = True
         if temp is not None:
-            probs = softmax(np.log(np.clip(probs, PROB_CLIP, 1.0)) / temp)
+            logits = np.full_like(probs, -np.inf)
+            logits[:, present] = np.log(np.clip(probs[:, present], PROB_CLIP, 1.0)) / temp
+            probs = softmax(logits)
         out[name] = evaluate_split({}, snapshots[name], s2, trig, probs=probs)
     return out
 
@@ -354,6 +362,8 @@ def scoring_time_ms(artifact: dict, m1_artifact: dict, m2_artifact: dict, snapsh
         t_end = time.perf_counter()
         m3_times.append((t_end - t_m3) * 1000)
         all_times.append((t_end - t0) * 1000)
+    if not m3_times:
+        raise ValueError(f"scoring_time_ms needs more than {AVERAGED} plant windows")
     return {
         "m3_only": {"median": median(m3_times), "max": max(m3_times)},
         "m1_m2_m3": {"median": median(all_times), "max": max(all_times)},
@@ -398,7 +408,7 @@ README = """# M3: attack classifier
 M3 reaches **{val_mf1:.3f}** macro F1 on `validation` (majority-class baseline: {val_base:.3f}), **{known_mf1:.3f}** on `validation_known_source` (baseline: {known_base:.3f}), and **{trial_mf1:.3f}** on `trial` (baseline: {trial_base:.3f}). On triggered windows of `trial`, it classifies **{trial_ev_ok}/{trial_ev_trig}** triggered attacks ({trial_ev_tot} total, {trial_untrig} untriggered) correctly at the first flagged window, with a triggered macro F1 of **{trial_trig_mf1:.3f}** and triggered log-loss of **{trial_trig_ll:.3f}**.
 
 - **Unseen PLC-3 spoofing generalizes.** `train` only contains spoofing on PLC-2. Using PLC-agnostic features and a capped OOF-normalized M2 residual, M3 reaches {plc2_win:.2f} window recall ({plc2_ev}) on PLC-2 spoofing and {plc3_win:.2f} ({plc3_ev}) on unseen PLC-3 spoofing on `trial`.
-- **Spoofing false positives remain the main weakness.** Precision for `sensor_spoofing` is {val_spoof_prec:.3f} on `validation` ({val_norm_fp} normal false positives) and {trial_spoof_prec:.3f} on `trial` ({trial_norm_fp} normal false positives, mostly from lost-write M2 residuals). On `validation` triggered windows, `Modbus-only (+ raw setpoints)` and `Fused (no M1/M2)` achieve lower triggered log-loss than `Fused + M2 (published)`, because they rarely fire on spoofing residuals.
+- **Spoofing false positives remain the main weakness.** Precision for `sensor_spoofing` is {val_spoof_prec:.3f} on `validation` ({val_norm_fp} normal false positives) and {trial_spoof_prec:.3f} on `trial` ({trial_norm_fp} normal false positives). On `validation` triggered windows, `Modbus-only (+ raw setpoints)` and `Fused (no M1/M2)` achieve both higher triggered macro F1 and lower triggered log-loss than `Fused + M2 (published)`, because they rarely fire on spoofing residuals.
 - **Compromised known sources hold up.** Dropping `unknown_source_commands` and `sources` keeps `validation_known_source` macro F1 at {known_mf1:.3f} (vs {val_mf1:.3f} on `validation`).
 - **Two streams earn their place.** `Telemetry-only (raw sensors)` reaches {tel_only_trial:.3f} macro F1 on `trial`; `Modbus-only (+ raw setpoints)` reaches {mod_only_trial:.3f}; `Fused + M2 (published)` reaches {trial_mf1:.3f}.
 - **M3 is evaluated on `trial` with nothing chosen on it.** Design decisions were settled on ad-hoc seeds 41 to 78. Test seeds 26 to 35 are not used.
@@ -417,9 +427,7 @@ Written by `python -m training.m3`. All numbers are in [summary.json](summary.js
 
 ## Confusion matrix on `trial` (rows: true, columns: predicted)
 
-{confusion_table}
-
-![M3 confusion matrix on trial](confusion-matrix.png)
+{confusion_table}{chart_block}
 
 ## Feature importance on `validation` (permutation macro F1 drop)
 
@@ -446,7 +454,7 @@ Resampling draws the 20 days of `train` with replacement (5 random states) using
 """
 
 
-def render_readme(summary: dict, snapshots: dict[str, Snapshot]) -> str:
+def render_readme(summary: dict, snapshots: dict[str, Snapshot], has_chart: bool = True) -> str:
     """Format README.md directly from summary so text and JSON cannot drift."""
     results = summary["splits"]
     baselines = summary["majority_class_macro_f1"]
@@ -473,7 +481,10 @@ def render_readme(summary: dict, snapshots: dict[str, Snapshot]) -> str:
          f"{tr_res['per_class'][cls]['f1']:.3f}", tr_res["per_class"][cls]["support"]]
         for cls in CLASSES
     ]
-    importance_rows = [[f"`{feat}`", f"{score:.4f}"] for feat, score in summary["feature_importances"].items()]
+    importance_rows = [
+        [f"`{feat}`", f"{0.0 if abs(score) < 5e-5 else score:.4f}"]
+        for feat, score in summary["feature_importances"].items()
+    ]
     ablation_rows = [
         [label,
          f"{d['validation']['macro_f1']:.3f} ({d['validation']['triggered_macro_f1']:.3f}/{d['validation']['triggered_log_loss']:.3f})",
@@ -519,6 +530,7 @@ def render_readme(summary: dict, snapshots: dict[str, Snapshot]) -> str:
              "Events (1st alert)", "Normal FP"], split_rows),
         per_class_table=table(["Class", "Precision", "Recall", "F1", "Support"], per_class_rows),
         confusion_table=table(["", *CLASSES], [[c, *row] for c, row in zip(CLASSES, tr_res["confusion_matrix"])]),
+        chart_block=f"\n\n![M3 confusion matrix on trial]({CHART})" if has_chart else "",
         importance_table=table(["Feature", "Mean macro F1 drop"], importance_rows),
         ablation_table=table(
             ["Feature set", "validation mF1 (trig mF1/ll)", "validation_known_source mF1 (trig mF1/ll)",
@@ -643,10 +655,10 @@ def train(snapshots_dir: Path = SNAPSHOTS, out: Path = OUT) -> dict:
                 "sklearn_version": sklearn.__version__,
             }
 
-            text = render_readme(summary, snapshots)
             res_dir = tmp_dir / "results"
+            has_chart = draw_confusion(tr_res["confusion_matrix"], res_dir / CHART)
+            text = render_readme(summary, snapshots, has_chart=has_chart)
             write_results(res_dir, summary, text)
-            draw_confusion(tr_res["confusion_matrix"], res_dir / CHART)
             publish(
                 model_path, res_dir, out, CHART,
                 {

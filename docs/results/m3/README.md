@@ -3,7 +3,7 @@
 M3 reaches **0.859** macro F1 on `validation` (majority-class baseline: 0.199), **0.860** on `validation_known_source` (baseline: 0.199), and **0.911** on `trial` (baseline: 0.199). On triggered windows of `trial`, it classifies **90/93** triggered attacks (95 total, 2 untriggered) correctly at the first flagged window, with a triggered macro F1 of **0.762** and triggered log-loss of **0.677**.
 
 - **Unseen PLC-3 spoofing generalizes.** `train` only contains spoofing on PLC-2. Using PLC-agnostic features and a capped OOF-normalized M2 residual, M3 reaches 0.68 window recall (16/18 triggered, 19 total) on PLC-2 spoofing and 0.92 (17/18 triggered, 19 total) on unseen PLC-3 spoofing on `trial`.
-- **Spoofing false positives remain the main weakness.** Precision for `sensor_spoofing` is 0.216 on `validation` (484 normal false positives) and 0.453 on `trial` (1300 normal false positives, mostly from lost-write M2 residuals). On `validation` triggered windows, `Modbus-only (+ raw setpoints)` and `Fused (no M1/M2)` achieve lower triggered log-loss than `Fused + M2 (published)`, because they rarely fire on spoofing residuals.
+- **Spoofing false positives remain the main weakness.** Precision for `sensor_spoofing` is 0.216 on `validation` (484 normal false positives) and 0.453 on `trial` (1300 normal false positives). On `validation` triggered windows, `Modbus-only (+ raw setpoints)` and `Fused (no M1/M2)` achieve both higher triggered macro F1 and lower triggered log-loss than `Fused + M2 (published)`, because they rarely fire on spoofing residuals.
 - **Compromised known sources hold up.** Dropping `unknown_source_commands` and `sources` keeps `validation_known_source` macro F1 at 0.860 (vs 0.859 on `validation`).
 - **Two streams earn their place.** `Telemetry-only (raw sensors)` reaches 0.395 macro F1 on `trial`; `Modbus-only (+ raw setpoints)` reaches 0.799; `Fused + M2 (published)` reaches 0.911.
 - **M3 is evaluated on `trial` with nothing chosen on it.** Design decisions were settled on ad-hoc seeds 41 to 78. Test seeds 26 to 35 are not used.
@@ -63,7 +63,7 @@ Written by `python -m training.m3`. All numbers are in [summary.json](summary.js
 | `unplanned_writes` | 0.0000 |
 | `safe_mode` | 0.0000 |
 | `safe_mode_any` | 0.0000 |
-| `in_maintenance` | -0.0000 |
+| `in_maintenance` | 0.0000 |
 
 ## Five-way stream ablation
 

@@ -83,12 +83,14 @@ def derived_features(
     m2_norm = np.full(n, np.nan, dtype=float)
     if m2_scores is not None and m2_scales:
         for sensor in ALARM_SENSORS:
+            if m2_scales[sensor] <= 0:
+                raise ValueError(f"m2_scales[{sensor!r}] must be positive")
             sensor_plc, _ = SENSOR_COLUMNS[sensor]
             idx = SENSORS.index(sensor)
             mask = plc == sensor_plc
             if mask.any():
                 raw = m2_scores[mask, idx] / m2_scales[sensor]
-                m2_norm[mask] = np.where(np.isnan(raw), np.nan, np.minimum(raw, m2_cap))
+                m2_norm[mask] = np.minimum(raw, m2_cap)
 
     return {
         "sp_out_of_range": sp_out,
@@ -112,6 +114,8 @@ def matrix(
         raise ValueError("m2_scores and m2_scales are required when 'm2_alarm_norm' is in features")
     if "sensor_out_of_band" in feature_list and not safe_bands:
         raise ValueError("safe_bands is required when 'sensor_out_of_band' is in features")
+    if "sp_out_of_range" in feature_list and operator_ranges is None:
+        raise ValueError("operator_ranges is required when 'sp_out_of_range' is in features")
 
     derived = derived_features(table, m2_scores, m2_scales, safe_bands, operator_ranges, m2_cap)
     columns = [derived[name] if name in derived else _col(table, name).astype(float) for name in feature_list]
@@ -134,14 +138,20 @@ def predict_proba(
         m2_cap=artifact.get("m2_cap", M2_CAP),
     )
     classes = artifact["classes"]
+    temperature = artifact.get("temperature")
+    if temperature is not None and float(temperature) <= 0:
+        raise ValueError(f"temperature must be positive, got {temperature}")
     with threadpool_limits(1, "openmp"):
         raw = artifact["model"].predict_proba(x)
         probs = np.zeros((len(x), len(classes)), dtype=float)
+        present = np.zeros(len(classes), dtype=bool)
         for col_i, cls_idx in enumerate(artifact["model"].classes_):
             probs[:, int(cls_idx)] = raw[:, col_i]
-        temperature = artifact.get("temperature")
+            present[int(cls_idx)] = True
         if temperature is not None:
-            probs = softmax(np.log(np.clip(probs, PROB_CLIP, 1.0)) / float(temperature))
+            logits = np.full_like(probs, -np.inf)
+            logits[:, present] = np.log(np.clip(probs[:, present], PROB_CLIP, 1.0)) / float(temperature)
+            probs = softmax(logits)
     return probs
 
 
