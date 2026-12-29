@@ -243,33 +243,36 @@ def test_derived_features_exact_math_guards_and_frozen_ranges():
 
 
 def test_out_of_reach_is_0_for_what_operator_setpoints_lead_to():
-    doses, flows, pressures = range(45, 66, 5), range(320, 381, 10), range(200, 231)
-    chlorine = [dose / 3.6 / (flow / 10) for dose in doses for flow in flows]  # g/h to mg/s, 0.1 L/s to L/s
-    snap = plant(len(chlorine), chlorine_mg_l_mean={("PLC-2", i): value for i, value in enumerate(chlorine)},
-                 pressure_bar_mean={**{("PLC-3", i): 2.1 for i in range(len(chlorine))},
-                                    **{("PLC-3", i): value / 100 for i, value in enumerate(pressures)}})
+    # With the noise of a window mean (0.01 mg/l and 0.02 bar are over 2 standard deviations) and the tank head.
+    doses, flows, noise = range(45, 66, 5), range(320, 381, 10), (-1, 0, 1)
+    chlorine = [dose / 3.6 / (flow / 10) + 0.01 * z for dose in doses for flow in flows for z in noise]  # mg/s per L/s
+    pressure = [value / 100 + 0.02 * (level - 3) + 0.02 * z
+                for value in range(200, 231) for level in (2.4, 4.1) for z in noise]
+    assert min(pressure) < 2.0 - 0.1 * 0.3 and max(pressure) > 2.3 + 0.1 * 0.3  # clearly outside the plain range
+    snap = plant(len(pressure), pressure_bar_mean={("PLC-3", i): value for i, value in enumerate(pressure)},
+                 chlorine_mg_l_mean={("PLC-2", i): chlorine[i % len(chlorine)] for i in range(len(pressure))})
     for pump in (0, 1):
         for safe_mode in (0, 1):
             state = snap._replace(table=everywhere(
                 snap.table, pump_on_last=pump, safe_mode=safe_mode, safe_mode_any=safe_mode))
             for plc in PLCS:  # PLC-1 reads 1 bar and has no alarm sensor
-                assert feature(state, "sensor_out_of_reach", plc) == pytest.approx([0] * len(chlorine), abs=1e-12)
+                assert feature(state, "sensor_out_of_reach", plc) == [0] * len(pressure)
 
 
-def test_out_of_reach_is_the_distance_in_widths_of_the_range():
-    # Chlorine: 45 g/h into 38 L/s to 65 g/h into 32 L/s. Pressure: 2.0 to 2.3 bar.
-    low, high = 45 / 3.6 / 38, 65 / 3.6 / 32
-    attack = 180 / 3.6 / 35  # 180 g/h at the normal flow
-    values = [attack, 0.9, 0.25, None]  # 0.9 and 0.25 lie inside the safe band
-    snap = plant(4, chlorine_mg_l_mean=dict(zip([("PLC-2", i) for i in range(4)], values)),
-                 pressure_bar_mean=dict(zip([("PLC-3", i) for i in range(4)], [2.6, 1.85, 2.9, None])))
-    assert feature(snap, "sensor_out_of_reach", "PLC-1") == [0] * 4
-    assert feature(snap, "sensor_out_of_reach", "PLC-2") == pytest.approx(
-        [(attack - high) / (high - low), (0.9 - high) / (high - low), (low - 0.25) / (high - low), 0])
-    assert feature(snap, "sensor_out_of_reach", "PLC-3") == pytest.approx([1, 0.5, 2, 0])
+def test_out_of_reach_is_1_beyond_the_margin():
+    # Chlorine: 45 g/h into 38 L/s to 65 g/h into 32 L/s. Pressure: 2.0 to 2.3 bar. The safe bands are wider.
+    ends = {("PLC-2", "chlorine_mg_l_mean"): (45 / 3.6 / 38, 65 / 3.6 / 32), ("PLC-3", "pressure_bar_mean"): (2.0, 2.3)}
+    values = {column: {(plc, i): value for i, value in enumerate(
+        (low - 0.16 * (high - low), low - 0.14 * (high - low), high + 0.14 * (high - low), high + 0.16 * (high - low),
+         180 / 3.6 / 35 if plc == "PLC-2" else 2.6, None))}  # 180 g/h at the normal flow
+        for (plc, column), (low, high) in ends.items()}
+    snap = plant(6, **values)
+    assert feature(snap, "sensor_out_of_reach", "PLC-1") == [0] * 6
+    for plc in ("PLC-2", "PLC-3"):
+        assert feature(snap, "sensor_out_of_reach", plc) == [1, 0, 0, 1, 1, 0]
     # The bounds come from the ranges in the artifact, not from the live registers.
     wide = {**RANGES, "dosing_rate_sp": (0, 200), "pressure_sp": (100, 400)}
-    assert not any(feature(snap, "sensor_out_of_reach", plc, wide) != [0] * 4 for plc in PLCS)
+    assert not any(feature(snap, "sensor_out_of_reach", plc, wide) != [0] * 6 for plc in PLCS)
 
 
 def two_runs() -> pa.Table:
@@ -727,7 +730,8 @@ def check_text(text: str, summary: dict) -> None:
 
     assert "{" not in text and "| nan" not in text.lower() and "\u2014" not in text
     assert "mF1" not in text and "(ev)" not in text
-    assert "**Known limit:**" in text.split("- **All splits.**")[0]
+    limits = text.split("**Known limits, from trials before the build.**")[1].split("- **All splits.**")[0]
+    assert "none of the 640 windows" in limits and "none of 120 floods" in limits
     for expected in (
             f"M3 reaches a macro F1 of **{trial['macro_f1']:.3f}** per window. Simple rules reach "
             f"**{better('trial'):.3f}** in the better of two forms: ",

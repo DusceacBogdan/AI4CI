@@ -29,6 +29,7 @@ DERIVED_FEATURES = ("sp_out_of_range", "sensor_out_of_reach", "windows_since_cha
 FEATURES = (*MODBUS_FEATURES, *CONTEXT_FEATURES, *DERIVED_FEATURES)
 
 M2_CAP = 12.0
+REACH_MARGIN = 0.15  # range widths: noise and the tank head gave up to 0.147 on the attack-free days of the trials
 LONGEST = 40  # windows since a setpoint change, also if there was none
 NEEDED = LONGEST + 1  # windows
 PROB_CLIP = 1e-6
@@ -99,7 +100,8 @@ def derived_features(
         sensor_plc, name = SENSOR_COLUMNS[sensor]
         mask = plc == sensor_plc
         value = _col(table, f"{name}_mean").astype(float)[mask]
-        out_of_reach[mask] = np.fmax(np.maximum(low - value, value - high) / (high - low), 0)  # 0 without a reading
+        margin = REACH_MARGIN * (high - low)
+        out_of_reach[mask] = (value < low - margin) | (value > high + margin)  # 0 without a reading
         if m2_scores is not None and m2_scales:
             if m2_scales[sensor] <= 0:
                 raise ValueError(f"m2_scales[{sensor!r}] must be positive")
