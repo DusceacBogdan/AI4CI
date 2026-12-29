@@ -13,12 +13,17 @@ The numbers are for days with spoofing at PLC-3. "Named" means: M3 gives the ala
 | | Seeds 61 to 80: first version | second | Seeds 41 to 60: first version | second |
 | --- | --- | --- | --- | --- |
 | Macro F1 per window | 0.904 | 0.963 | 0.902 | 0.947 |
+| The same for simple rules, second form (see [Evaluation](#evaluation)) | 0.960 | 0.960 | 0.960 | 0.960 |
 | Normal windows called an attack | 1856 | 314 | 1536 | 162 |
 | Attack alarms named, of 99 | 96, 99 | 93, 97 | 85, 96 | 82, 87 |
 | False alarms called an attack 2 windows later | 16 of 75 | 7 of 75 | 15 of 76 | 5 of 76 |
 | Floods with function code 16 found | 0 of 20 | 20 of 20 | 0 of 20 | 20 of 20 |
 
 With redrawn days the second version has a macro F1 of 0.956 to 0.963 and 0.940 to 0.951, and names 91 to 93 and 80 to 85 alarms in the first window.
+
+On seeds 41 to 60 the rules are better than M3 (0.960 against 0.947), on seeds 61 to 80 the two are about equal. M3 adds a probability for each class, which the code-only policy needs.
+
+**Known limit:** M3 follows a spoofing attack for about 20 minutes after the setpoint change. `windows_since_change` ends at 40 windows, and no spoofing attack of `train` holds its setpoint for longer than 15 minutes. After that, a lasting gap looks like a lost write. In 8 attacks of 60 minutes at PLC-3 (seeds 61 to 68), M3 called 0 of the 640 windows from the 40th on spoofing, although M2 flagged all of them. An alarm keeps its name only because M3 takes the least normal window so far. The results page says this.
 
 **Added**
 
@@ -101,6 +106,6 @@ The code for the first four points exists in `evaluation/m3.py` of commit `5c222
 8. **Results quality and feature importance:** M3 beats `majority_class` on `validation`, `validation_known_source` and `trial`, logs permutation feature importances and `temperature`, and reports `PLC-2` vs `PLC-3` spoofing recall and `Fused + M2` weaknesses honestly. Catches silent regressions or omitted explainability.
 9. **All writes count the same:** the same flood gets the same class with function code 6 and 16, at every PLC, from a known address, with the pump on and off, in maintenance and in safe mode. Catches one input per function code.
 10. **Time since a change:** the value is right after an operator write, after the start and the end of safe mode, with missing windows (lost events), at the border between two runs and after more than 40 windows. The last 41 windows give the same value as the whole run. Catches counting rows instead of time, a change across two runs, and a serving path that passes only the latest window.
-11. **Out of reach:** 0 for every chlorine and pressure value that operator setpoints lead to, with the pump on and off and in safe mode, 0 without a reading, and above 0 for a dose of 180 g/h at normal flow. Catches the use of the safe bands and a `NaN` that reaches the model.
+11. **Out of reach:** 0 for every chlorine and pressure value that operator setpoints lead to, with the pump on and off and in safe mode, 0 without a reading. The pressure leaves out the tank head (0.02 bar per metre), so real attack-free rows of PLC-3 can reach about 0.15. It is above 0 for a dose of 180 g/h at normal flow. Catches the use of the safe bands and a `NaN` that reaches the model.
 12. **Alarm measures:** a hand-made alarm that starts as a false alarm and turns into an attack gets the expected class at each of the three moments. Catches asking only once, and taking the last window instead of the least normal one.
 13. **Honest text:** the results page is right for made-up summaries in which M3 is better, equal and worse than the rules. Catches fixed sentences that the numbers do not support.
