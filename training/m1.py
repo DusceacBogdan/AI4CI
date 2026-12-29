@@ -29,12 +29,9 @@ from evaluation.baselines import (
 from evaluation.metrics import alarm_columns, count_alarms, detection_metrics, simulated_days
 from features.windows import FEATURE_VERSION
 from models import load
+from models.m1 import FEATURES, matrix, score
 from training.command import publish, run_training
 
-# Left out: unknown_source_commands is always 0 in training, and a tree never splits on a constant.
-# in_maintenance is rare, so with it planned maintenance looks unusual.
-FEATURES = ("reads", "writes_single", "writes_multiple", "exceptions", "sources", "registers", "new_source_registers",
-            "write_gap_min_s", "unplanned_writes")
 # Every tree sees all rows. With the default of 256 rows many floods and scans are missed.
 PARAMETERS = {"n_estimators": 100, "max_samples": 1.0}
 RANDOM_STATE = 0
@@ -49,10 +46,6 @@ EXPERIMENT = "m1"
 CHART = "score-one-day.png"
 
 
-def matrix(rows: pa.Table, features: Iterable[str]) -> np.ndarray:
-    return np.column_stack([rows[name].to_numpy() for name in features])
-
-
 def fit(train: Snapshot, random_state: int = RANDOM_STATE) -> dict:
     """What serving needs, still without a threshold."""
     model = IsolationForest(**PARAMETERS, random_state=random_state, n_jobs=-1)
@@ -60,11 +53,6 @@ def fit(train: Snapshot, random_state: int = RANDOM_STATE) -> dict:
     model.n_jobs = None  # for the few rows of one window, threads cost more time than they save
     return {"model": model, "features": FEATURES, "feature_version": FEATURE_VERSION, "threshold": inf,
             "sklearn_version": sklearn.__version__}
-
-
-def score(artifact: dict, rows: pa.Table) -> np.ndarray:
-    """One score per row, higher is more unusual. A window is flagged from artifact["threshold"] on."""
-    return -artifact["model"].score_samples(matrix(rows, artifact["features"]))
 
 
 def find_threshold(snapshot: Snapshot, scores: np.ndarray, limit: float) -> float:
