@@ -18,12 +18,16 @@ from sklearn.metrics import f1_score
 from common.reference import Reference
 from common.registers import REGISTERS
 from common.schemas import PLC_FOR_STAGE, STAGE_FIELDS, AttackRecord, AttackType
-from etl.snapshots import Snapshot, make_table
+from etl.snapshots import NORMAL, Snapshot, make_table
+from evaluation.m3 import (
+    SPOOFING, changed_recently, longest_hold, missed_spoofing, per_alarm, reliability, rules,
+)
 from features.windows import FEATURE_VERSION, build_rows
 from models import load
 from models import m2 as m2_serving
 from models import m3 as m3_serving
-from tests.test_evaluation import PLCS
+from tests.test_etl import record
+from tests.test_evaluation import PLCS, flags
 from tests.test_features import LEVEL_STOP, at, command
 from tests.test_m2 import steady
 from training import m1 as m1_train
@@ -36,7 +40,8 @@ FORBIDDEN_IMPORTS = {"training", "evaluation", "etl", "simulator"}
 SCALES = {"PLC-2 chlorine_mg_l": 0.005, "PLC-3 pressure_bar": 0.01}
 CHLORINE, PRESSURE = (m2_serving.SENSORS.index(name) for name in SCALES)
 RANGES = m3_serving.default_operator_ranges()
-FLOOD = AttackType.COMMAND_FLOOD.value
+SCAN, SETPOINT, FLOOD = (kind.value for kind in (
+    AttackType.RECONNAISSANCE, AttackType.MALICIOUS_SETPOINT, AttackType.COMMAND_FLOOD))
 COMMANDS = (*(name for name in m3_serving.MODBUS_FEATURES if name != "writes"), "writes_single", "writes_multiple",
             "unknown_source_commands", *m3_serving.CONTEXT_FEATURES)
 
@@ -551,6 +556,83 @@ def test_cli_secrets_and_failed_run_preserves_old_results(tmp_path, monkeypatch,
     err2 = capsys.readouterr().err
     assert exit_info2.value.code == 2 and secret not in err2 and err2.count("\n") == 1
     assert sentinel.read_text(encoding="utf-8") == "previous results"
+
+
+# Rules, alarms and the other measures of evaluation/m3.py
+
+def restoring(seconds: float, *args, **kwargs) -> AttackRecord:
+    """record() of an attack that puts the setpoint back after this time."""
+    return record(*args, **kwargs).model_copy(update={"parameters": {"restored_after_s": seconds}})
+
+
+def test_the_rules_compare_with_the_attack_free_training_windows():
+    attacks = [record(910, 1000)]  # PLC-2, windows 30 to 33, and not attack-free until window 43
+    train = plant(60, attacks=attacks, writes_single={("PLC-1", 1): 2, ("PLC-2", 31): 50, ("PLC-2", 43): 9},
+                  writes_multiple={("PLC-1", 1): 1}, registers={("PLC-1", 5): 4, ("PLC-2", 40): 30})
+    snap = plant(10, writes_single={("PLC-1", 0): 3, ("PLC-1", 1): 2, ("PLC-1", 2): 4, ("PLC-1", 3): 4},
+                 writes_multiple={("PLC-1", 1): 2}, registers={("PLC-1", 2): 5, ("PLC-1", 4): 4, ("PLC-1", 5): 5},
+                 sp_level_stop_sp={("PLC-1", i): 379 for i in (3, 5, 6, 7)})
+    m2_flags = flags(snap, *(("run", "PLC-1", i) for i in (2, 5, 6, 8)))
+    assert rules(train, snap, m2_flags)[:10].tolist() == [
+        NORMAL, FLOOD, FLOOD, FLOOD, NORMAL, SCAN, SETPOINT, SETPOINT, SPOOFING, NORMAL]
+    assert (rules(train, snap, m2_flags)[10:] == NORMAL).all()
+
+
+def test_the_second_form_of_the_rules_needs_a_recent_setpoint_change():
+    train = plant(5, attacks=[restoring(590.0, 0, 60, SPOOFING, number=1), restoring(610.0, 0, 60, SPOOFING, number=2),
+                              restoring(5000.0, 0, 60, SETPOINT, number=3)])
+    assert longest_hold(train) == 21  # 610 s are 20.3 windows. Only spoofing counts
+    assert longest_hold(plant(5, attacks=[restoring(600.0, 0, 60, SPOOFING)])) == 20
+    snap = plant(60, sp_dosing_rate_sp={("PLC-2", i): 60 for i in range(10, 60)})
+    recent = changed_recently(train, snap).reshape(3, 60)
+    assert np.flatnonzero(recent[1]).tolist() == list(range(10, 32))  # exactly 21 windows ago is recent
+    assert not recent[[0, 2]].any()
+
+
+def test_an_alarm_is_named_at_three_moments_from_its_least_normal_window_so_far():
+    snap = plant(40, attacks=[record(100, 200, SPOOFING, "PLC-3", number=1),  # windows 3 to 6
+                              record(210, 220, SCAN, "PLC-3", number=2)])  # window 7
+    flagged = flags(snap, *(("run", "PLC-3", i) for i in (2, 4, 5, 6, 7)), ("run", "PLC-3", 30), ("run", "PLC-1", 9))
+    # Window i of PLC-3 is row 80 + i. Window 3 is not flagged, so nobody is asked about it.
+    p = np.tile([1.0, 0, 0, 0, 0], (120, 1))
+    for row, name, value in ((83, FLOOD, 0.99), (84, SETPOINT, 0.6), (85, SPOOFING, 0.7), (87, SCAN, 0.65),
+                             (110, SCAN, 0.9)):
+        p[row, [0, m3_train.CLASS_INDEX[name]]] = 1 - value, value
+    by_rule = np.full(120, NORMAL, dtype=object)
+    by_rule[[83, 84, 85, 86, 110]] = FLOOD, SCAN, SPOOFING, SPOOFING, FLOOD
+    alarms = per_alarm(snap, flagged, p, by_rule)
+    assert [(a["run_id"], a["plc_id"], a["start"][11:19], a["true_class"]) for a in alarms] == [
+        ("run", "PLC-1", "08:04:30", NORMAL), ("run", "PLC-3", "08:01:00", SPOOFING),
+        ("run", "PLC-3", "08:15:00", NORMAL)]
+    assert alarms[1]["moments"] == {  # a false alarm that turns into an attack
+        "first_window": {"m3": NORMAL, "rules": NORMAL},
+        "2_windows_later": {"m3": SETPOINT, "rules": SCAN},  # window 4: two of the flagged windows, not three
+        "end": {"m3": SPOOFING, "rules": SPOOFING}}  # not the scan of the last window
+    assert list(alarms[2]["moments"].values()) == [{"m3": SCAN, "rules": FLOOD}] * 3
+    assert per_alarm(snap, np.zeros(120, bool), p, by_rule) == []
+
+
+def test_missed_spoofing_windows_also_long_after_the_change():
+    snap = plant(50, attacks=[
+        restoring(140.0, 100, 400, SPOOFING, "PLC-2", number=1),  # windows 3 to 13, back at the start of window 8
+        restoring(1000.0, 100, 1190, SPOOFING, "PLC-3", number=2),  # windows 3 to 39, back in window 36
+        record(100, 400, SCAN, "PLC-1", number=3)])
+    predicted = np.full(150, SPOOFING, dtype=object)
+    predicted[:50] = NORMAL
+    predicted[[50 + i for i in (3, 7, 8, 13, 14)]] = NORMAL
+    predicted[[100 + i for i in (32, 33, 35, 36, 37)]] = NORMAL
+    assert missed_spoofing(snap, predicted) == {
+        "PLC-2": {"all": {"windows": 11, "missed": 4}, "late": {"windows": 0, "missed": 0}},
+        "PLC-3": {"all": {"windows": 37, "missed": 5}, "late": {"windows": 3, "missed": 2}}}  # windows 33 to 35
+
+
+def test_reliability_compares_the_probability_with_the_share_of_attacks():
+    is_attack = np.array([False, False, True, False, True])
+    groups = reliability(np.array([0, 0.1, 0.2, 0.4, 1.0]), is_attack, (0.2, 0.5, 0.8))
+    assert [(g["from"], g["to"], g["number"]) for g in groups] == [
+        (0, 0.2, 2), (0.2, 0.5, 2), (0.5, 0.8, 0), (0.8, 1, 1)]
+    assert [g["mean_probability"] for g in groups] == [pytest.approx(0.05), pytest.approx(0.3), None, 1]
+    assert [g["share_of_attacks"] for g in groups] == [0, 0.5, None, 1]
 
 
 def test_m3_published_readme_matches_summary_when_present():
