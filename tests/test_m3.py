@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import subprocess
 import sys
@@ -363,10 +364,13 @@ def test_evaluate_split_importances_draw_confusion_and_latency(tmp_path):
     assert set(imps) == set(m3_serving.FEATURES)
     assert max(imps.values()) > 0.05
 
-    # Confusion matrix PNG renders cleanly
+    # Confusion matrix PNG renders when matplotlib is installed, and returns False cleanly when absent (e.g. CI)
     chart = tmp_path / "cm.png"
-    assert m3_train.draw_confusion(ev["confusion_matrix"], chart) is True
-    assert chart.exists() and chart.stat().st_size > 1000
+    drawn = m3_train.draw_confusion(ev["confusion_matrix"], chart)
+    if importlib.util.find_spec("matplotlib") is not None:
+        assert drawn is True and chart.exists() and chart.stat().st_size > 1000
+    else:
+        assert drawn is False and not chart.exists()
 
     # Latency check: M3 + M1 + M2 < 100 ms per 3-PLC window (both median and max)
     m1_art = m1_train.fit(snap)
