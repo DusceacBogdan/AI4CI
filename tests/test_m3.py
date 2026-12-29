@@ -482,9 +482,9 @@ def test_the_classifier_gets_capped_residuals_and_class_weights(seen):
 
 
 def test_the_temperature_comes_from_days_out_of_the_fold_and_flagged_rows(monkeypatch):
-    # The stub gives back the probabilities in x: normal, and the rest shared equally by the other four classes. Per day,
-    # 6 of 10 rows are normal where it says 0.9 (too sure), and 4 of 8 where it says 1/3 (too unsure). Normal is 36 times
-    # as likely as another class and should be 6 times: T = 2. Or it is 2 times and should be 4 times: T = 1/2.
+    # The stub gives back the probabilities in x: normal, and the rest shared equally by the other four classes. Per
+    # day, 6 of 10 rows are normal where it says 0.9 (too sure), and 4 of 8 where it says 1/3 (too unsure). Normal is
+    # 36 times as likely as another class and should be 6 times: T = 2. Or it is 2 times and should be 4: T = 1/2.
     class Stub:
         classes_ = np.arange(5)
 
@@ -726,6 +726,8 @@ def check_text(text: str, summary: dict) -> None:
                    r["normal_false_positives"]["total"])
 
     assert "{" not in text and "| nan" not in text.lower() and "\u2014" not in text
+    assert "mF1" not in text and "(ev)" not in text
+    assert "**Known limit:**" in text.split("- **All splits.**")[0]
     for expected in (
             f"M3 reaches a macro F1 of **{trial['macro_f1']:.3f}** per window. Simple rules reach "
             f"**{better('trial'):.3f}** in the better of two forms: ",
@@ -763,6 +765,8 @@ def check_text(text: str, summary: dict) -> None:
                            for r in arm.values())) for label, arm in summary["ablation"].items()),
             *(f"| {r['random_state']} | {r['validation_macro_f1']:.3f} | {r['trial_macro_f1']:.3f} | "
               for r in summary["resamples"]),
+            f"The {len(summary['snapshots']['train']['seeds'])} days of `train` are drawn again with replacement, once "
+            f"for each of {len(summary['resamples'])} random states.",
             f"(`T = {summary['temperature']:.3f}`)",
             f"last 41 windows takes {summary['scoring_time_ms']['m3_only']['median']:.1f} ms"):
         assert expected in text, expected
@@ -920,6 +924,16 @@ def check_made_up_summaries(summary: dict, snaps: dict) -> None:
             moment: {"m3": a, "rules": b}
             for moment, a, b in zip(("first_window", "2_windows_later", "end"), m3, by_rule)}}
 
+    attacks = [restoring(700.0, 0, 1000, SPOOFING, "PLC-2"), restoring(1150.0, 0, 1190, SPOOFING, "PLC-3")]
+    snaps = {**snaps, "trial": snaps["trial"]._replace(attacks=attacks)}
+    parts = {"all": {"windows": 40, "missed": 9}, "late": {"windows": 0, "missed": 0}}
+    s["missed_spoofing"] = {"PLC-2": parts, "PLC-3": {**parts, "late": {"windows": 8, "missed": 5}}}
+    text = page()
+    assert "| PLC-2 | 9 of 40 | 0 of 0 |" in text and "| PLC-3 | 9 of 40 | 5 of 8 |" in text
+    assert ("These attacks last at most 20 minutes, so the last column covers at most windows 30 to 39 after the change. "
+            "At PLC-2, every attack put the setpoint back within 12 minutes, so there is no such window (0 of 0).\n"
+            ) in text
+
     s["alarms"] = [alarm(SPOOFING, (NORMAL, SCAN, SPOOFING), (SPOOFING, SPOOFING, NORMAL)),
                    alarm(FLOOD, (NORMAL, FLOOD, FLOOD), (FLOOD, FLOOD, FLOOD)),
                    alarm(NORMAL, (NORMAL, SCAN, FLOOD), (SPOOFING, NORMAL, NORMAL))]
@@ -935,7 +949,11 @@ def check_made_up_summaries(summary: dict, snaps: dict) -> None:
 
 def test_the_fixed_part_of_the_results_page_claims_no_direction():
     # Every such word has to come from the numbers, so it cannot stand in the template.
-    fixed = m3_train.README.replace("the better form of the rules for each class", "")  # which one follows the numbers
+    fixed = m3_train.README
+    for allowed in ("the better form of the rules for each class",  # which one follows the numbers
+                    "so the rules can look better there than on new days"):  # a warning, not a result
+        assert allowed in fixed
+        fixed = fixed.replace(allowed, "")
     assert not re.findall(r"(?i)\b(better|best|worse|worst|higher|lower|weak\w*|strong\w*|improve\w*|generaliz\w*|"
                           r"main|earn\w*|hold up|reliable|only a few|most of)\b", fixed)
 

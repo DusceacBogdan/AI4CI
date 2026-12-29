@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import tempfile
 import time
+from math import ceil
 from pathlib import Path
 from statistics import median
 from typing import Optional
@@ -34,7 +35,7 @@ from evaluation.m3 import (
     LATE, MOMENTS, changed_recently, longest_hold, missed_spoofing, per_alarm, reliability, rules,
 )
 from evaluation.metrics import simulated_days
-from features.windows import FEATURE_VERSION
+from features.windows import FEATURE_VERSION, WINDOW
 from models import load
 from models.m1 import score as m1_score
 from models.m2 import ALARM_SENSORS, SENSORS, flag as m2_flag, plant_windows, score as m2_score
@@ -418,8 +419,10 @@ README = """# M3: attack classifier
 
 {answer} Macro F1 is the mean of the F1 values of the five classes, so a rare class counts as much as normal operation. A difference below {f1_apart} counts as about equal. M3 gives a probability for each class, the rules give none.
 
+**Known limit:** M3 follows a spoofing attack for about 20 minutes after the setpoint change. In trials before the build, with 8 attacks of 60 minutes at PLC-3 (seeds 61 to 68), it called none of the 640 windows from the 40th on spoofing, although M2 flagged all of them.
+
 - **All splits.** {all_splits} In `validation_known_source`, scans and floods come from the address of the HMI. `trial` has {days:.0f} days.
-- **Classes on `trial`, next to the better form of the rules for each class.** {by_class} The lowest F1 of M3 is that of `{lowest}`: {lowest_f1[f1]:.3f} (precision {lowest_f1[precision]:.3f}, recall {lowest_f1[recall]:.3f}).
+- **Classes on `trial`, next to the better form of the rules for each class.** {by_class} The lowest F1 of M3 is that of `{lowest}`: {lowest_f1[f1]:.3f} (precision {lowest_f1[precision]:.3f}, recall {lowest_f1[recall]:.3f}). Precision is the share of right windows among those that M3 gives a class. Recall is the share of the true windows of a class that M3 finds. F1 is their harmonic mean.
 - **Alarms with an attack on `trial`: {n_real}.** M3 gives the right class to {named_m3}. For the second form of the rules it is {named_rules}.
 - **False alarms on `trial`: {n_false}.** M3 calls an attack: {false_m3}. For the second form of the rules it is {false_rules}.
 - **Normal windows of `trial` called an attack.** {normal_called}
@@ -434,7 +437,7 @@ Written by `python -m training.m3`. All numbers are in [summary.json](summary.js
 
 ## Windows
 
-A window has the class with the highest probability. It is flagged if a static rule, M1 or M2 raises an alarm. "Named at first" counts the attacks to which M3 gives the right class in their first flagged window.
+A window has the class with the highest probability. It is flagged if a static rule, M1 or M2 raises an alarm. "Named at first" counts the attacks to which M3 gives the right class in their first flagged window. Log-loss is the mean of minus the logarithm of the probability of the true class, so a sure mistake costs a lot. The Brier score is the mean squared distance between the probabilities and the truth. Both are 0 for a perfect model.
 
 {split_table}
 
@@ -442,7 +445,7 @@ F1 per class, next to the rules:
 
 {rules_table}
 
-The rules, in this order: more writes than in any attack-free window of `train` are a flood. Commands for more registers than in any of these windows are a scan. A setpoint outside the operator range is a malicious setpoint. An alarm of M2 is spoofing. Anything else is normal.
+The rules, in this order: more writes than in any attack-free window of `train` are a flood. Commands for more registers than in any of these windows are a scan. A setpoint outside the operator range is a malicious setpoint. An alarm of M2 is spoofing. Anything else is normal. The threshold of M2 was chosen on `validation`, so the rules can look better there than on new days.
 
 In the second form, an alarm of M2 counts only if a setpoint of the PLC changed at most {hold} windows ago. No spoofing attack of `train` held its setpoint for longer.
 
@@ -456,7 +459,7 @@ Confusion matrix of M3 on `trial` (rows: true, columns: predicted):
 
 ## Alarms on `trial`
 
-An alarm is a group of flagged windows, as [metrics.py](../../../evaluation/metrics.py) defines it. M3 and the second form of the rules are asked at three moments, each time about the flagged windows so far. M3 takes the window with the lowest probability of normal. The rules take the most frequent attack class. The true class is the attack type of all flagged windows, or normal for a false alarm.
+An alarm is a group of flagged windows, as [metrics.py](../../../evaluation/metrics.py) defines it. M3 and the second form of the rules are asked at three moments, each time about the flagged windows so far. M3 takes the window with the lowest probability of normal. The rules take the most frequent attack class. The true class is the most frequent attack type of all its flagged windows, or normal for a false alarm.
 
 {alarm_table}
 
@@ -470,6 +473,8 @@ Flagged windows in groups by their probability of an attack, which is 1 minus th
 
 {missed_table}
 
+{missed_note}
+
 ## Feature importance on `validation` (permutation macro F1 drop)
 
 {importance_table}
@@ -482,13 +487,13 @@ Note: `Modbus-only` and `Telemetry-only` use raw stream columns (setpoints or se
 
 ## Spread over resampled training days
 
-Resampling draws the 20 days of `train` with replacement (5 random states) using the fixed OOF M2 residuals, measuring M3 training-day spread only.
+The {n_days} days of `train` are drawn again with replacement, once for each of {n_states} random states. The M2 residuals stay fixed, so this is the spread of M3 only. They are out-of-fold (OOF): those of a day come from an M2 that has not learned from this day. "Attacks named" counts as in [Windows](#windows).
 
 {resample_table}
 
 ## Model
 
-- `HistGradientBoostingClassifier` (`max_iter=200`, `learning_rate=0.05`, `l2_regularization=1.0`, `early_stopping=False`, `random_state=0`) with the fourth root of the inverse class frequency as weight, followed by 1-parameter OOF temperature scaling (`T = {temperature}`) on train-OOF triggered rows.
+- `HistGradientBoostingClassifier` (`max_iter=200`, `learning_rate=0.05`, `l2_regularization=1.0`, `early_stopping=False`, `random_state=0`) with the fourth root of the inverse class frequency as weight, followed by temperature scaling (`T = {temperature}`) on the flagged rows of `train`. Temperature scaling divides the logarithms of the probabilities by one number T: above 1 it makes them less sure, and the most likely class stays the same.
 - Features ({n_features}): {feature_list}. The [brief](../../briefs/m3-attack-classifier.md) explains them.
 - M2 residual scales come from the 90th percentile of `attack_free(train)` 5-fold GroupKFold OOF residuals, capped at {m2_cap:.1f}. M3 never trains on `sweep` rows directly, though M2 uses `sweep`.
 - Scoring the newest 3-PLC window from the rows of the last {needed} windows takes {m3_med:.1f} ms for M3 alone (max {m3_max:.1f} ms) and {all_med:.1f} ms for M1 + M2 + M3 combined (max {all_max:.1f} ms). The plan allows 100 ms.
@@ -593,6 +598,16 @@ def render_readme(summary: dict, snapshots: dict[str, Snapshot], has_chart: bool
             f"{w.get('PLC-3', {'recall': 0.0})['recall']:.2f} ({e3['correct']}/{e3['triggered']})",
         ])
 
+    missed = dict(sorted(summary["missed_spoofing"].items()))
+    spoofed = [a for a in snapshots["trial"].attacks if a.attack_type is AttackType.SENSOR_SPOOFING]
+    hold = {plc: max(a.parameters["restored_after_s"] for a in spoofed if a.target_plc == plc) for plc in missed}
+    missed_note = [f"At {plc}, every attack put the setpoint back within {ceil(hold[plc] / 60)} minutes, so there is "
+                   "no such window (0 of 0)." for plc, parts in missed.items() if not parts["late"]["windows"]]
+    if len(missed_note) < len(missed):
+        longest = max((a.end_ts - a.start_ts).total_seconds() for a in spoofed)
+        missed_note.insert(0, f"These attacks last at most {ceil(longest / 60)} minutes, so the last column covers at "
+                              f"most windows {LATE} to {ceil(longest / WINDOW.total_seconds()) - 1} after the change.")
+
     def share(value: Optional[float]) -> str:
         return "none" if value is None else f"{value:.3f}"
 
@@ -632,11 +647,14 @@ def render_readme(summary: dict, snapshots: dict[str, Snapshot], has_chart: bool
         missed_table=table(
             ["PLC", "All windows", f"{LATE} windows or more after the setpoint change, before it is put back"],
             [[plc, *(f"{n['missed']} of {n['windows']}" for n in parts.values())]
-             for plc, parts in sorted(summary["missed_spoofing"].items())]),
+             for plc, parts in missed.items()]),
+        missed_note=" ".join(missed_note),
         importance_table=table(["Feature", "Mean macro F1 drop"], importance_rows),
         ablation_table=table(["Feature set", *(f"`{split}`" for split in MEASURED)], ablation_rows),
-        resample_table=table(["Random state", "validation mF1", "trial mF1", "PLC-2 spoof (ev)", "PLC-3 spoof (ev)"],
-                             resample_rows),
+        n_days=len(summary["snapshots"]["train"]["seeds"]), n_states=len(summary["resamples"]),
+        resample_table=table(
+            ["Random state", "Macro F1 on `validation`", "Macro F1 on `trial`",
+             *(f"Spoofing at {plc} on `trial`: recall (attacks named)" for plc in ("PLC-2", "PLC-3"))], resample_rows),
         temperature=temp_str, n_features=len(FEATURES),
         feature_list=", ".join(f"`{f}`" for f in FEATURES), m2_cap=M2_CAP, needed=NEEDED,
         m3_med=latency["m3_only"]["median"], m3_max=latency["m3_only"]["max"],
