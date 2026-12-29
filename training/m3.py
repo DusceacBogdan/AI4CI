@@ -26,7 +26,6 @@ from sklearn.model_selection import GroupKFold
 from common.registers import REGISTERS
 from common.schemas import STAGE_FIELDS, AttackType
 from etl.snapshots import Snapshot, attack_free
-from etl.splits import CONFIG
 from evaluation.baselines import (
     ANY_COMMAND, SETPOINT, SNAPSHOTS, load_snapshots, majority_class, source_lines, sources, static_rules, table,
     write_results,
@@ -34,12 +33,11 @@ from evaluation.baselines import (
 from features.windows import FEATURE_VERSION
 from models import load
 from models.m1 import score as m1_score
-from models.m2 import ALARM_SENSORS, AVERAGED, SENSORS, flag as m2_flag, plant_windows, score as m2_score
+from models.m2 import ALARM_SENSORS, SENSORS, flag as m2_flag, plant_windows, score as m2_score
 from models.m3 import (
-    CLASSES, CONTEXT_FEATURES, FEATURES, M2_CAP, MODBUS_FEATURES, NORMAL, PROB_CLIP, default_operator_ranges, matrix,
-    predict_proba, softmax,
+    CLASSES, FEATURES, LONGEST, M2_CAP, MODBUS_FEATURES, NEEDED, NORMAL, PROB_CLIP,
+    default_operator_ranges, matrix, predict_proba, softmax,
 )
-from simulator.config import load_config
 from training import m1 as m1_train
 from training import m2 as m2_train
 from training.command import publish, run_training
@@ -70,9 +68,9 @@ TELEMETRY_ONLY = (
     *(f"{s}_last" for s in UNIQUE_SENSORS),
 )
 ABLATIONS = (
-    ("Modbus-only (+ raw setpoints)", (*MODBUS_FEATURES, *SETPOINTS)),
+    ("Modbus-only (+ raw setpoints)", (*MODBUS_FEATURES, "windows_since_change", *SETPOINTS)),
     ("Telemetry-only (raw sensors)", TELEMETRY_ONLY),
-    ("Fused (no M1/M2)", (*MODBUS_FEATURES, *CONTEXT_FEATURES, "sp_out_of_range", "sensor_out_of_band")),
+    ("Fused (no M1/M2)", tuple(name for name in FEATURES if name != "m2_alarm_norm")),
     ("Fused + M2 (published)", FEATURES),
 )
 
@@ -88,9 +86,9 @@ def labels_y(snapshot: Snapshot) -> np.ndarray:
 
 
 def sample_weights(y: np.ndarray) -> np.ndarray:
-    """Square-root inverse frequency weights."""
+    """Fourth root of the inverse frequency."""
     counts = np.bincount(y, minlength=len(CLASSES)).astype(float)
-    weights = np.sqrt(counts.max() / np.maximum(counts, 1.0))
+    weights = (counts.max() / np.maximum(counts, 1.0)) ** 0.25
     return weights[y]
 
 
@@ -172,7 +170,6 @@ def fit(
     train: Snapshot,
     m2_scores: Optional[np.ndarray],
     m2_scales: Optional[dict[str, float]],
-    safe_bands: dict,
     features: tuple[str, ...] = FEATURES,
     trigger_flags: Optional[np.ndarray] = None,
     resample: Optional[int] = None,
@@ -181,7 +178,7 @@ def fit(
     operator_ranges = default_operator_ranges()
     y_all = labels_y(train)
     x_all = matrix(train.table, features, m2_scores=m2_scores, m2_scales=m2_scales,
-                   safe_bands=safe_bands, operator_ranges=operator_ranges, m2_cap=M2_CAP)
+                   operator_ranges=operator_ranges, m2_cap=M2_CAP)
     runs_all = train.column("run_id")
 
     if resample is not None:
@@ -204,7 +201,6 @@ def fit(
         "features": tuple(features),
         "m2_scales": dict(m2_scales) if m2_scales else None,
         "m2_cap": M2_CAP,
-        "safe_bands": safe_bands,
         "operator_ranges": operator_ranges,
         "feature_importances": {},
         "feature_version": FEATURE_VERSION,
@@ -217,8 +213,8 @@ def compute_importances(artifact: dict, snapshot: Snapshot, m2_scores: Optional[
     """Permutation feature importance (macro F1 drop) on snapshot, stored in artifact for explainability."""
     x = matrix(
         snapshot.table, artifact["features"], m2_scores=m2_scores,
-        m2_scales=artifact.get("m2_scales"), safe_bands=artifact.get("safe_bands"),
-        operator_ranges=artifact.get("operator_ranges"), m2_cap=artifact.get("m2_cap", M2_CAP),
+        m2_scales=artifact.get("m2_scales"), operator_ranges=artifact.get("operator_ranges"),
+        m2_cap=artifact.get("m2_cap", M2_CAP),
     )
     y = labels_y(snapshot)
     result = permutation_importance(
@@ -311,13 +307,12 @@ def evaluate_split(
 
 def _ablation_with_m1(
     train: Snapshot, oof_m1: np.ndarray, oof_m2: np.ndarray, m2_scales: dict[str, float],
-    safe_bands: dict, train_trig: np.ndarray, snapshots: dict[str, Snapshot], split_signals: dict,
+    train_trig: np.ndarray, snapshots: dict[str, Snapshot], split_signals: dict,
 ) -> dict[str, dict]:
     """Offline-only ablation arm adding m1_score without coupling models/m3.py serving API to M1."""
     ranges = default_operator_ranges()
     x_tr = np.column_stack([
-        matrix(train.table, FEATURES, m2_scores=oof_m2, m2_scales=m2_scales,
-               safe_bands=safe_bands, operator_ranges=ranges, m2_cap=M2_CAP),
+        matrix(train.table, FEATURES, m2_scores=oof_m2, m2_scales=m2_scales, operator_ranges=ranges, m2_cap=M2_CAP),
         oof_m1,
     ])
     y_tr = labels_y(train)
@@ -329,7 +324,7 @@ def _ablation_with_m1(
         s1, s2, trig = split_signals[name]
         x_ev = np.column_stack([
             matrix(snapshots[name].table, FEATURES, m2_scores=s2, m2_scales=m2_scales,
-                   safe_bands=safe_bands, operator_ranges=ranges, m2_cap=M2_CAP),
+                   operator_ranges=ranges, m2_cap=M2_CAP),
             s1,
         ])
         raw = clf.predict_proba(x_ev)
@@ -348,22 +343,22 @@ def _ablation_with_m1(
 
 def scoring_time_ms(artifact: dict, m1_artifact: dict, m2_artifact: dict, snapshot: Snapshot,
                     windows: int = 200) -> dict:
-    """Median and max time to score one 3-PLC window: M3 alone and M1+M2+M3 combined."""
+    """Median and max time to score the newest 3-PLC window from the rows that serving holds: M3 alone and all three."""
     rows = plant_windows(snapshot.table).rows
     m3_times, all_times = [], []
-    for i in range(min(windows, len(rows) - AVERAGED)):
-        held = snapshot.table.take(rows[i:i + AVERAGED + 1].ravel())
-        latest = snapshot.table.take(rows[i + AVERAGED].ravel())
+    for i in range(min(windows, len(rows) - LONGEST)):
+        held = snapshot.table.take(rows[i:i + NEEDED].ravel())
+        latest = snapshot.table.take(rows[i + LONGEST].ravel())
         t0 = time.perf_counter()
         m1_score(m1_artifact, latest)
-        m2_s = m2_score(m2_artifact, held)[-len(latest):]
+        m2_s = m2_score(m2_artifact, held)
         t_m3 = time.perf_counter()
-        predict_proba(artifact, latest, m2_scores=m2_s)
+        predict_proba(artifact, held, m2_scores=m2_s)
         t_end = time.perf_counter()
         m3_times.append((t_end - t_m3) * 1000)
         all_times.append((t_end - t0) * 1000)
     if not m3_times:
-        raise ValueError(f"scoring_time_ms needs more than {AVERAGED} plant windows")
+        raise ValueError(f"scoring_time_ms needs at least {NEEDED} plant windows")
     return {
         "m3_only": {"median": median(m3_times), "max": max(m3_times)},
         "m1_m2_m3": {"median": median(all_times), "max": max(all_times)},
@@ -447,7 +442,7 @@ Resampling draws the 20 days of `train` with replacement (5 random states) using
 
 ## Model
 
-- `HistGradientBoostingClassifier` (`max_iter=200`, `learning_rate=0.05`, `l2_regularization=1.0`, `early_stopping=False`, `random_state=0`) with square-root class weights, followed by 1-parameter OOF temperature scaling (`T = {temperature}`) on train-OOF triggered rows.
+- `HistGradientBoostingClassifier` (`max_iter=200`, `learning_rate=0.05`, `l2_regularization=1.0`, `early_stopping=False`, `random_state=0`) with the fourth root of the inverse class frequency as weight, followed by 1-parameter OOF temperature scaling (`T = {temperature}`) on train-OOF triggered rows.
 - Features ({n_features}): {feature_list}.
 - M2 residual scales come from the 90th percentile of `attack_free(train)` 5-fold GroupKFold OOF residuals, capped at {m2_cap:.1f}. M3 never trains on `sweep` rows directly, though M2 uses `sweep`.
 - Scoring one 3-PLC window takes {m3_med:.1f} ms for M3 alone (max {m3_max:.1f} ms) and {all_med:.1f} ms for M1 + M2 + M3 combined (max {all_max:.1f} ms). The plan allows 100 ms.
@@ -548,7 +543,6 @@ def train(snapshots_dir: Path = SNAPSHOTS, out: Path = OUT) -> dict:
     import mlflow
 
     snapshots = load_snapshots(snapshots_dir, SPLITS)
-    safe_bands = load_config(CONFIG).safe_bands
 
     with mlflow.start_run() as run:
         oof_m1, oof_m2, m2_scales = oof_signals(snapshots["train"], snapshots["sweep"])
@@ -561,7 +555,7 @@ def train(snapshots_dir: Path = SNAPSHOTS, out: Path = OUT) -> dict:
         m2_thrs = m2_train.find_thresholds(snapshots["validation"], val_m2, (m2_train.LIMIT,))[m2_train.LIMIT]
 
         train_trig = train_trigger_mask(snapshots["train"], oof_m1, oof_m2, m2_scales)
-        fitted = fit(snapshots["train"], oof_m2, m2_scales, safe_bands, FEATURES, trigger_flags=train_trig)
+        fitted = fit(snapshots["train"], oof_m2, m2_scales, FEATURES, trigger_flags=train_trig)
 
         split_signals = {}
         for name in MEASURED:
@@ -590,21 +584,21 @@ def train(snapshots_dir: Path = SNAPSHOTS, out: Path = OUT) -> dict:
                     continue
                 use_m2 = "m2_alarm_norm" in feats
                 ab_art = fit(snapshots["train"], oof_m2 if use_m2 else None, m2_scales if use_m2 else None,
-                             safe_bands, feats, trigger_flags=train_trig)
+                             feats, trigger_flags=train_trig)
                 ablation_results[label] = {
                     name: evaluate_split(ab_art, snapshots[name], split_signals[name][1] if use_m2 else None,
                                          split_signals[name][2])
                     for name in MEASURED
                 }
             ablation_results["Fused + M1 + M2"] = _ablation_with_m1(
-                snapshots["train"], oof_m1, oof_m2, m2_scales, safe_bands, train_trig, snapshots, split_signals,
+                snapshots["train"], oof_m1, oof_m2, m2_scales, train_trig, snapshots, split_signals,
             )
 
             resample_results = []
             # ponytail: reuses fixed oof_m2 residuals across resamples instead of refitting M2 25 times;
             # measures M3 training-day spread only, not M2 spread.
             for state in RESAMPLES:
-                r_art = fit(snapshots["train"], oof_m2, m2_scales, safe_bands, FEATURES,
+                r_art = fit(snapshots["train"], oof_m2, m2_scales, FEATURES,
                             trigger_flags=train_trig, resample=state)
                 resample_results.append({
                     "random_state": state,
