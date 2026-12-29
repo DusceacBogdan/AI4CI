@@ -419,7 +419,7 @@ README = """# M3: attack classifier
 
 {answer} Macro F1 is the mean of the F1 values of the five classes, so a rare class counts as much as normal operation. A difference below {f1_apart} counts as about equal. M3 gives a probability for each class, the rules give none.
 
-**Known limit:** M3 follows a spoofing attack for about 20 minutes after the setpoint change. In trials before the build, with 8 attacks of 60 minutes at PLC-3 (seeds 61 to 68), it called none of the 640 windows from the 40th on spoofing, although M2 flagged all of them.
+**Known limits, from trials before the build.** M3 follows a spoofing attack for about 20 minutes after the setpoint change: in 8 attacks of 60 minutes at PLC-3 (seeds 61 to 68), it called none of the 640 windows from the 40th on spoofing, although M2 flagged all of them. M3 calls slow floods normal: it found none of 120 floods with about 4 to 9 writes per window (seeds 51 to 70), but the rule on the number of writes finds them.
 
 - **All splits.** {all_splits} In `validation_known_source`, scans and floods come from the address of the HMI. `trial` has {days:.0f} days.
 - **Classes on `trial`, next to the better form of the rules for each class.** {by_class} The lowest F1 of M3 is that of `{lowest}`: {lowest_f1[f1]:.3f} (precision {lowest_f1[precision]:.3f}, recall {lowest_f1[recall]:.3f}). Precision is the share of right windows among those that M3 gives a class. Recall is the share of the true windows of a class that M3 finds. F1 is their harmonic mean.
