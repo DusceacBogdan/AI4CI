@@ -73,12 +73,12 @@ def _synthetic_snapshot(runs: int = 25, windows_per_run: int = 14, seed: int = 0
                 reads, ws, wm, exc, regs, nsr, wgap, unw = 15, 0, 0, 0, 1, 0, 3600.0, 0
                 maint = int(w == 1)
                 safe = int(w == 2)
-                pump_on = 0.0 if w == 4 else 1.0  # pump off at w=4, on otherwise
+                pump_on = 0.0 if w == 3 else 1.0  # pump off at w=3 (attack-free pairs 2->3 and 3->4), on otherwise
                 n_readings, age = 6, 2.0
                 sp_dose = float(55 + rng.integers(-2, 3)) if p == "PLC-2" else np.nan
                 sp_flow = float(350 + rng.integers(-5, 6)) if p == "PLC-1" else np.nan
-                sp_lstart = float(250 + rng.integers(-2, 3)) if p == "PLC-3" else np.nan
-                sp_lstop = float(420 + rng.integers(-2, 3)) if p == "PLC-3" else np.nan
+                sp_lstart = float(250 + rng.integers(-2, 3)) if p == "PLC-1" else np.nan
+                sp_lstop = float(420 + rng.integers(-2, 3)) if p == "PLC-1" else np.nan
                 sp_press = float(220 + rng.integers(-2, 3)) if p == "PLC-3" else np.nan
                 cl = float(0.45 + rng.normal(0, 0.01)) if p == "PLC-2" else np.nan
                 ph = float(7.2 + rng.normal(0, 0.01)) if p == "PLC-2" else np.nan
@@ -92,7 +92,7 @@ def _synthetic_snapshot(runs: int = 25, windows_per_run: int = 14, seed: int = 0
                 elif p == "PLC-3":
                     m2_row[m2_serving.SENSORS.index("PLC-3 pressure_bar")] = float(rng.uniform(0.002, 0.008))
 
-                if w == 3:  # lost telemetry (readings == 0, NaN M2 score)
+                if w == 13:  # lost telemetry (readings == 0, NaN M2 score)
                     n_readings, age, cl, ph, pr, inflow, outflow, level = 0, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan
                     m2_row = [np.nan] * len(m2_serving.SENSORS)
                 elif w == 5 and p == "PLC-1":
