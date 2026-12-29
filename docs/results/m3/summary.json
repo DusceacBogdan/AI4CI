@@ -1,5 +1,5 @@
 {
-  "mlflow_run_id": "cc22094f064747d5809ce344958d130d",
+  "mlflow_run_id": "8c6774293ff248618dcf38004fd9e117",
   "experiment": "m3",
   "snapshots": {
     "train": {
@@ -34,7 +34,7 @@
         "sensor_spoofing": 707
       },
       "feature_version": 1,
-      "git_commit": "3e5427d0f9fb737b326e245b4072a3f1a9b1a7fc",
+      "git_commit": "e4518775b89c4ab779acf38e9156c7ff845327ff",
       "git_dirty": false
     },
     "sweep": {
@@ -53,7 +53,7 @@
         "normal": 69120
       },
       "feature_version": 1,
-      "git_commit": "3e5427d0f9fb737b326e245b4072a3f1a9b1a7fc",
+      "git_commit": "8e09cf9d5f39694d9eafd58d273816ceb0767f77",
       "git_dirty": false
     },
     "validation": {
@@ -73,7 +73,7 @@
         "sensor_spoofing": 182
       },
       "feature_version": 1,
-      "git_commit": "3e5427d0f9fb737b326e245b4072a3f1a9b1a7fc",
+      "git_commit": "e4518775b89c4ab779acf38e9156c7ff845327ff",
       "git_dirty": false
     },
     "validation_known_source": {
@@ -93,7 +93,7 @@
         "sensor_spoofing": 182
       },
       "feature_version": 1,
-      "git_commit": "3e5427d0f9fb737b326e245b4072a3f1a9b1a7fc",
+      "git_commit": "e4518775b89c4ab779acf38e9156c7ff845327ff",
       "git_dirty": false
     },
     "trial": {
@@ -127,7 +127,7 @@
         "sensor_spoofing": 1340
       },
       "feature_version": 1,
-      "git_commit": "3e5427d0f9fb737b326e245b4072a3f1a9b1a7fc",
+      "git_commit": "8e09cf9d5f39694d9eafd58d273816ceb0767f77",
       "git_dirty": false
     }
   },
@@ -140,11 +140,10 @@
     "m2_cap": 12.0,
     "oof_folds": 5
   },
-  "temperature": 3.4878759974353915,
+  "temperature": 2.081069056887845,
   "features": [
     "reads",
-    "writes_single",
-    "writes_multiple",
+    "writes",
     "exceptions",
     "registers",
     "new_source_registers",
@@ -154,27 +153,28 @@
     "safe_mode",
     "safe_mode_any",
     "sp_out_of_range",
-    "sensor_out_of_band",
+    "sensor_out_of_reach",
+    "windows_since_change",
     "m2_alarm_norm"
   ],
   "feature_importances": {
-    "writes_single": 0.20076089989838036,
-    "registers": 0.17410698278541642,
-    "sp_out_of_range": 0.16042107490844068,
-    "reads": 0.10021384857190338,
-    "m2_alarm_norm": 0.08277347968857016,
-    "sensor_out_of_band": 0.01865313034584255,
-    "exceptions": 0.013284823413798285,
-    "write_gap_min_s": 0.0024057167528648725,
-    "new_source_registers": 5.1732471490661955e-05,
-    "writes_multiple": 0.0,
-    "unplanned_writes": 0.0,
+    "writes": 0.20158434044744214,
+    "sp_out_of_range": 0.1609412461602685,
+    "m2_alarm_norm": 0.15797337220272506,
+    "windows_since_change": 0.11539042175864885,
+    "reads": 0.0975259861350587,
+    "registers": 0.07354109341073056,
+    "sensor_out_of_reach": 0.02486329274758232,
+    "write_gap_min_s": 0.0031420693199570417,
+    "in_maintenance": 0.001168894602472026,
+    "new_source_registers": 0.0,
     "safe_mode": 0.0,
     "safe_mode_any": 0.0,
-    "in_maintenance": -3.662729981153134e-05
+    "exceptions": -0.0003569510603891768,
+    "unplanned_writes": -0.00040078714456748266
   },
   "m2_scales": {
-    "PLC-2 chlorine_mg_l": 0.0029720000614838456,
+    "PLC-2 chlorine_mg_l": 0.0029720000614838556,
     "PLC-3 pressure_bar": 0.006209066987162393
   },
   "majority_class_macro_f1": {
@@ -184,14 +184,14 @@
   },
   "splits": {
     "validation": {
-      "macro_f1": 0.858779192688403,
-      "log_loss": 0.22794835888757226,
-      "brier": 0.08220881490096049,
+      "macro_f1": 0.9442417732542774,
+      "log_loss": 0.016788228171364356,
+      "brier": 0.005560583787277731,
       "per_class": {
         "normal": {
-          "precision": 0.9988195575701773,
-          "recall": 0.9886892103479704,
-          "f1": 0.9937285667308686,
+          "precision": 0.9988780852655198,
+          "recall": 0.9987146829940875,
+          "f1": 0.9987963774466841,
           "support": 42791
         },
         "reconnaissance": {
@@ -201,15 +201,15 @@
           "support": 15
         },
         "malicious_setpoint": {
-          "precision": 0.9552238805970149,
-          "recall": 0.9795918367346939,
-          "f1": 0.9672544080604534,
+          "precision": 0.9847715736040609,
+          "recall": 0.9897959183673469,
+          "f1": 0.9872773536895675,
           "support": 196
         },
         "sensor_spoofing": {
-          "precision": 0.2160392798690671,
-          "recall": 0.7252747252747253,
-          "f1": 0.3329129886506936,
+          "precision": 0.723404255319149,
+          "recall": 0.7472527472527473,
+          "f1": 0.7351351351351352,
           "support": 182
         },
         "command_flood": {
@@ -221,10 +221,10 @@
       },
       "confusion_matrix": [
         [
-          42307,
+          42736,
           0,
-          7,
-          477,
+          3,
+          52,
           0
         ],
         [
@@ -237,15 +237,15 @@
         [
           2,
           0,
-          192,
-          2,
+          194,
+          0,
           0
         ],
         [
-          48,
+          46,
           0,
-          2,
-          132,
+          0,
+          136,
           0
         ],
         [
@@ -258,19 +258,19 @@
       ],
       "triggered": {
         "rows": 807,
-        "macro_f1": 0.6830134073480785,
-        "log_loss": 0.8425146646650575,
-        "brier": 0.49164956243384506
+        "macro_f1": 0.9748826623547785,
+        "log_loss": 0.08653411989780495,
+        "brier": 0.04221029879960504
       },
       "events": {
-        "correct": 18,
+        "correct": 19,
         "triggered": 20,
         "total": 20
       },
       "spoofing_by_plc": {
         "windows": {
           "PLC-2": {
-            "recall": 0.7252747252747253,
+            "recall": 0.7472527472527473,
             "rows": 182
           }
         },
@@ -283,20 +283,20 @@
         }
       },
       "normal_false_positives": {
-        "total": 484,
-        "in_settling": 15,
+        "total": 55,
+        "in_settling": 8,
         "in_maintenance": 0
       }
     },
     "validation_known_source": {
-      "macro_f1": 0.859893364943046,
-      "log_loss": 0.2279834262443911,
-      "brier": 0.08226709794536542,
+      "macro_f1": 0.9446425603988449,
+      "log_loss": 0.01675923789494358,
+      "brier": 0.005551940773480618,
       "per_class": {
         "normal": {
-          "precision": 0.9987959487215808,
-          "recall": 0.9886658409478629,
-          "f1": 0.993705078216752,
+          "precision": 0.9988781114876709,
+          "recall": 0.998738052394195,
+          "f1": 0.9988080770309432,
           "support": 42791
         },
         "reconnaissance": {
@@ -306,15 +306,15 @@
           "support": 15
         },
         "malicious_setpoint": {
-          "precision": 0.9695431472081218,
-          "recall": 0.9744897959183674,
-          "f1": 0.9720101781170484,
+          "precision": 0.9847715736040609,
+          "recall": 0.9897959183673469,
+          "f1": 0.9872773536895675,
           "support": 196
         },
         "sensor_spoofing": {
-          "precision": 0.216260162601626,
-          "recall": 0.7307692307692307,
-          "f1": 0.3337515683814304,
+          "precision": 0.7272727272727273,
+          "recall": 0.7472527472527473,
+          "f1": 0.7371273712737128,
           "support": 182
         },
         "command_flood": {
@@ -326,10 +326,10 @@
       },
       "confusion_matrix": [
         [
-          42306,
+          42737,
           0,
-          6,
-          479,
+          3,
+          51,
           0
         ],
         [
@@ -342,15 +342,15 @@
         [
           2,
           0,
-          191,
-          3,
+          194,
+          0,
           0
         ],
         [
-          49,
+          46,
           0,
           0,
-          133,
+          136,
           0
         ],
         [
@@ -363,19 +363,19 @@
       ],
       "triggered": {
         "rows": 804,
-        "macro_f1": 0.684074122278133,
-        "log_loss": 0.8526309343848627,
-        "brier": 0.5001327282657158
+        "macro_f1": 0.9757445920763663,
+        "log_loss": 0.08717489200576013,
+        "brier": 0.04264148120833148
       },
       "events": {
-        "correct": 18,
+        "correct": 19,
         "triggered": 20,
         "total": 20
       },
       "spoofing_by_plc": {
         "windows": {
           "PLC-2": {
-            "recall": 0.7307692307692307,
+            "recall": 0.7472527472527473,
             "rows": 182
           }
         },
@@ -388,20 +388,20 @@
         }
       },
       "normal_false_positives": {
-        "total": 485,
-        "in_settling": 17,
+        "total": 54,
+        "in_settling": 6,
         "in_maintenance": 0
       }
     },
     "trial": {
-      "macro_f1": 0.9108024262159269,
-      "log_loss": 0.22593969492999302,
-      "brier": 0.08134956395060325,
+      "macro_f1": 0.9613521798272311,
+      "log_loss": 0.02117871075807221,
+      "brier": 0.0072727126782124694,
       "per_class": {
         "normal": {
-          "precision": 0.9983587090998389,
-          "recall": 0.9919696080551008,
-          "f1": 0.9951539038341173,
+          "precision": 0.9983201892257431,
+          "recall": 0.9985545294499182,
+          "f1": 0.9984373455875086,
           "support": 161885
         },
         "reconnaissance": {
@@ -411,15 +411,15 @@
           "support": 56
         },
         "malicious_setpoint": {
-          "precision": 0.9726190476190476,
-          "recall": 0.9891041162227603,
-          "f1": 0.9807923169267707,
+          "precision": 1.0,
+          "recall": 0.9987893462469734,
+          "f1": 0.9993943064809206,
           "support": 826
         },
         "sensor_spoofing": {
-          "precision": 0.45300592718035565,
-          "recall": 0.7985074626865671,
-          "f1": 0.5780659103187467,
+          "precision": 0.8204144282425173,
+          "recall": 0.7977611940298508,
+          "f1": 0.8089292470677261,
           "support": 1340
         },
         "command_flood": {
@@ -431,10 +431,10 @@
       },
       "confusion_matrix": [
         [
-          160585,
+          161651,
           0,
-          13,
-          1287,
+          0,
+          234,
           0
         ],
         [
@@ -445,17 +445,17 @@
           0
         ],
         [
-          4,
+          1,
           0,
-          817,
-          5,
+          825,
+          0,
           0
         ],
         [
-          260,
+          271,
           0,
-          10,
-          1070,
+          0,
+          1069,
           0
         ],
         [
@@ -468,29 +468,29 @@
       ],
       "triggered": {
         "rows": 3169,
-        "macro_f1": 0.7620090053740964,
-        "log_loss": 0.6771050158353837,
-        "brier": 0.398881820630006
+        "macro_f1": 0.9812550075370714,
+        "log_loss": 0.1256794866006035,
+        "brier": 0.06374386985640491
       },
       "events": {
-        "correct": 90,
+        "correct": 88,
         "triggered": 93,
         "total": 95
       },
       "spoofing_by_plc": {
         "windows": {
           "PLC-2": {
-            "recall": 0.6808199121522694,
+            "recall": 0.6749633967789166,
             "rows": 683
           },
           "PLC-3": {
-            "recall": 0.9208523592085236,
+            "recall": 0.9254185692541856,
             "rows": 657
           }
         },
         "events": {
           "PLC-2": {
-            "correct": 16,
+            "correct": 14,
             "triggered": 18,
             "total": 19
           },
@@ -502,19 +502,3576 @@
         }
       },
       "normal_false_positives": {
-        "total": 1300,
-        "in_settling": 89,
-        "in_maintenance": 0
+        "total": 234,
+        "in_settling": 59,
+        "in_maintenance": 13
+      }
+    }
+  },
+  "rules": {
+    "validation": {
+      "rules": {
+        "macro_f1": 0.8458641716376499,
+        "per_class": {
+          "normal": {
+            "precision": 0.9987502358045651,
+            "recall": 0.9898109415531303,
+            "f1": 0.9942604960152115,
+            "support": 42791
+          },
+          "reconnaissance": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 15
+          },
+          "malicious_setpoint": {
+            "precision": 1.0,
+            "recall": 0.8112244897959183,
+            "f1": 0.895774647887324,
+            "support": 196
+          },
+          "sensor_spoofing": {
+            "precision": 0.22093023255813954,
+            "recall": 0.7307692307692307,
+            "f1": 0.3392857142857143,
+            "support": 182
+          },
+          "command_flood": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 16
+          }
+        },
+        "normal_false_positives": {
+          "total": 436,
+          "in_settling": 14,
+          "in_maintenance": 0
+        }
+      },
+      "rules_recent_change": {
+        "macro_f1": 0.939160052637099,
+        "per_class": {
+          "normal": {
+            "precision": 0.9980167988800747,
+            "recall": 0.99962608959828,
+            "f1": 0.9988207960210622,
+            "support": 42791
+          },
+          "reconnaissance": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 15
+          },
+          "malicious_setpoint": {
+            "precision": 1.0,
+            "recall": 0.8112244897959183,
+            "f1": 0.895774647887324,
+            "support": 196
+          },
+          "sensor_spoofing": {
+            "precision": 0.8866666666666667,
+            "recall": 0.7307692307692307,
+            "f1": 0.8012048192771084,
+            "support": 182
+          },
+          "command_flood": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 16
+          }
+        },
+        "normal_false_positives": {
+          "total": 16,
+          "in_settling": 10,
+          "in_maintenance": 0
+        }
+      }
+    },
+    "validation_known_source": {
+      "rules": {
+        "macro_f1": 0.8448376957523169,
+        "per_class": {
+          "normal": {
+            "precision": 0.9987972265459176,
+            "recall": 0.9897174639527003,
+            "f1": 0.9942366156843873,
+            "support": 42791
+          },
+          "reconnaissance": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 15
+          },
+          "malicious_setpoint": {
+            "precision": 1.0,
+            "recall": 0.8112244897959183,
+            "f1": 0.895774647887324,
+            "support": 196
+          },
+          "sensor_spoofing": {
+            "precision": 0.21710526315789475,
+            "recall": 0.7252747252747253,
+            "f1": 0.3341772151898734,
+            "support": 182
+          },
+          "command_flood": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 16
+          }
+        },
+        "normal_false_positives": {
+          "total": 440,
+          "in_settling": 18,
+          "in_maintenance": 0
+        }
+      },
+      "rules_recent_change": {
+        "macro_f1": 0.9351274195690049,
+        "per_class": {
+          "normal": {
+            "precision": 0.9980631913006954,
+            "recall": 0.99953261199785,
+            "f1": 0.9987973612003036,
+            "support": 42791
+          },
+          "reconnaissance": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 15
+          },
+          "malicious_setpoint": {
+            "precision": 1.0,
+            "recall": 0.8112244897959183,
+            "f1": 0.895774647887324,
+            "support": 196
+          },
+          "sensor_spoofing": {
+            "precision": 0.8461538461538461,
+            "recall": 0.7252747252747253,
+            "f1": 0.7810650887573964,
+            "support": 182
+          },
+          "command_flood": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 16
+          }
+        },
+        "normal_false_positives": {
+          "total": 20,
+          "in_settling": 14,
+          "in_maintenance": 0
+        }
+      }
+    },
+    "trial": {
+      "rules": {
+        "macro_f1": 0.9183002561335296,
+        "per_class": {
+          "normal": {
+            "precision": 0.9982986755748179,
+            "recall": 0.9931556351731167,
+            "f1": 0.9957205142814676,
+            "support": 161885
+          },
+          "reconnaissance": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 56
+          },
+          "malicious_setpoint": {
+            "precision": 1.0,
+            "recall": 0.9769975786924939,
+            "f1": 0.9883649724433557,
+            "support": 826
+          },
+          "sensor_spoofing": {
+            "precision": 0.4892840857273142,
+            "recall": 0.8007462686567164,
+            "f1": 0.6074157939428247,
+            "support": 1340
+          },
+          "command_flood": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 53
+          }
+        },
+        "normal_false_positives": {
+          "total": 1108,
+          "in_settling": 71,
+          "in_maintenance": 29
+        }
+      },
+      "rules_recent_change": {
+        "macro_f1": 0.9610467299216376,
+        "per_class": {
+          "normal": {
+            "precision": 0.9979948916007552,
+            "recall": 0.999234024152948,
+            "f1": 0.9986140734818857,
+            "support": 161885
+          },
+          "reconnaissance": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 56
+          },
+          "malicious_setpoint": {
+            "precision": 1.0,
+            "recall": 0.9769975786924939,
+            "f1": 0.9883649724433557,
+            "support": 826
+          },
+          "sensor_spoofing": {
+            "precision": 0.8825561312607945,
+            "recall": 0.7626865671641792,
+            "f1": 0.8182546036829463,
+            "support": 1340
+          },
+          "command_flood": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 53
+          }
+        },
+        "normal_false_positives": {
+          "total": 124,
+          "in_settling": 71,
+          "in_maintenance": 25
+        }
+      }
+    }
+  },
+  "recent_change_windows": 30,
+  "alarms": [
+    {
+      "run_id": "seed-81-c9a6ae",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T08:15:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-81-c9a6ae",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T11:17:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-81-c9a6ae",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T11:50:30.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-81-c9a6ae",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T16:16:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-81-c9a6ae",
+      "plc_id": "PLC-1",
+      "start": "2026-12-02T01:36:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-81-c9a6ae",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T08:55:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-81-c9a6ae",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T11:47:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-81-c9a6ae",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T21:54:30.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-81-c9a6ae",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T23:00:30.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-81-c9a6ae",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T09:23:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-81-c9a6ae",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T10:41:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-82-5ac75f",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T08:16:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-82-5ac75f",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T11:52:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-82-5ac75f",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T14:34:00.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-82-5ac75f",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T17:23:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-82-5ac75f",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T09:15:00.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-82-5ac75f",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T20:24:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-82-5ac75f",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T22:31:30.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-82-5ac75f",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T11:48:30.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-82-5ac75f",
+      "plc_id": "PLC-3",
+      "start": "2026-12-02T02:00:00.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-83-5da0eb",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T10:49:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-83-5da0eb",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T21:44:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-83-5da0eb",
+      "plc_id": "PLC-1",
+      "start": "2026-12-02T07:41:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-83-5da0eb",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T08:28:00.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-83-5da0eb",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T11:46:00.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-83-5da0eb",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T19:53:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-83-5da0eb",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T20:03:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-83-5da0eb",
+      "plc_id": "PLC-2",
+      "start": "2026-12-02T01:40:00.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-83-5da0eb",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T08:12:00.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-83-5da0eb",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T21:48:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-84-286c5b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T09:15:00.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-84-286c5b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T11:08:30.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-84-286c5b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T18:34:30.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-84-286c5b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T20:19:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-84-286c5b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-02T06:03:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-84-286c5b",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T10:11:00.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-84-286c5b",
+      "plc_id": "PLC-3",
+      "start": "2026-12-02T07:29:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-85-11a17b",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T08:24:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-85-11a17b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T12:04:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-85-11a17b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T16:46:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-85-11a17b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T20:00:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-85-11a17b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-02T04:08:30.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-85-11a17b",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T10:07:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-85-11a17b",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T14:31:30.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-85-11a17b",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T16:11:30.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-86-36c75c",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T08:18:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-86-36c75c",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T13:25:30.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-86-36c75c",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T21:07:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-86-36c75c",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T23:47:00.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-86-36c75c",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T11:12:00.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-86-36c75c",
+      "plc_id": "PLC-2",
+      "start": "2026-12-02T00:57:00.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-86-36c75c",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T12:09:00.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-86-36c75c",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T12:59:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-87-e7fc28",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T08:13:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-87-e7fc28",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T08:10:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-87-e7fc28",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T14:26:30.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-87-e7fc28",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T15:19:00.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-87-e7fc28",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T20:53:00.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-87-e7fc28",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T23:06:30.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-87-e7fc28",
+      "plc_id": "PLC-3",
+      "start": "2026-12-02T03:15:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-88-e4379b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T09:24:30.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-88-e4379b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T18:02:00.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-88-e4379b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T20:06:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-88-e4379b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-02T06:16:30.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-88-e4379b",
+      "plc_id": "PLC-3",
+      "start": "2026-12-02T05:08:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-89-d6a20a",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T08:00:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-89-d6a20a",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T08:22:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-89-d6a20a",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T08:13:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-89-d6a20a",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T14:01:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-89-d6a20a",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T14:16:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-89-d6a20a",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T14:23:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-89-d6a20a",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T14:30:00.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-89-d6a20a",
+      "plc_id": "PLC-2",
+      "start": "2026-12-02T00:23:30.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-89-d6a20a",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T12:32:30.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-89-d6a20a",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T15:08:00.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-89-d6a20a",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T17:44:30.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-90-240ecd",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T08:18:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-90-240ecd",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T17:03:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-90-240ecd",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T08:28:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-90-240ecd",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T13:00:00.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-90-240ecd",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T13:27:00.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-90-240ecd",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T15:18:00.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-90-240ecd",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T20:04:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-90-240ecd",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T09:26:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-90-240ecd",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T14:36:30.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-90-240ecd",
+      "plc_id": "PLC-3",
+      "start": "2026-12-02T05:29:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-91-ca4aa0",
+      "plc_id": "PLC-1",
+      "start": "2026-12-02T01:26:30.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-91-ca4aa0",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T08:00:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-91-ca4aa0",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T09:44:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-91-ca4aa0",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T14:03:30.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-91-ca4aa0",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T19:50:30.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-91-ca4aa0",
+      "plc_id": "PLC-3",
+      "start": "2026-12-02T06:55:00.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-92-aaca0b",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T08:00:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-92-aaca0b",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T08:18:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-92-aaca0b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T08:15:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-92-aaca0b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T13:30:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-92-aaca0b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T14:10:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-92-aaca0b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T23:20:00.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-92-aaca0b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-02T02:20:30.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-92-aaca0b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-02T03:22:00.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-92-aaca0b",
+      "plc_id": "PLC-2",
+      "start": "2026-12-02T05:11:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-92-aaca0b",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T18:33:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-92-aaca0b",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T22:29:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-93-548807",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T10:48:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-93-548807",
+      "plc_id": "PLC-1",
+      "start": "2026-12-02T04:01:30.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-93-548807",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T08:13:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-93-548807",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T10:54:30.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-93-548807",
+      "plc_id": "PLC-2",
+      "start": "2026-12-02T02:49:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-93-548807",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T18:59:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-93-548807",
+      "plc_id": "PLC-3",
+      "start": "2026-12-02T07:48:30.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-94-0a09ac",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T10:36:00.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-94-0a09ac",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T14:38:30.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-94-0a09ac",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T20:13:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-94-0a09ac",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T23:54:00.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-94-0a09ac",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T10:02:00.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-94-0a09ac",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T21:16:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-95-b468dc",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T08:20:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-95-b468dc",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T20:28:00.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-95-b468dc",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T08:00:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-95-b468dc",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T08:34:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-95-b468dc",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T09:39:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-95-b468dc",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T09:45:30.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-95-b468dc",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T15:11:30.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-95-b468dc",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T20:15:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-95-b468dc",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T13:55:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-96-f9ea78",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T22:17:00.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-96-f9ea78",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T08:10:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-96-f9ea78",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T19:55:30.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-96-f9ea78",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T20:27:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-96-f9ea78",
+      "plc_id": "PLC-2",
+      "start": "2026-12-02T07:05:00.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-96-f9ea78",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T10:23:00.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-97-06f107",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T09:04:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-97-06f107",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T21:33:00.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-97-06f107",
+      "plc_id": "PLC-1",
+      "start": "2026-12-02T06:14:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-97-06f107",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T08:11:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-97-06f107",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T09:52:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-97-06f107",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T10:52:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-97-06f107",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T20:00:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-97-06f107",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T22:49:30.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-97-06f107",
+      "plc_id": "PLC-2",
+      "start": "2026-12-02T03:56:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-97-06f107",
+      "plc_id": "PLC-3",
+      "start": "2026-12-02T04:44:30.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-98-29580e",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T08:18:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-98-29580e",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T18:13:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-98-29580e",
+      "plc_id": "PLC-1",
+      "start": "2026-12-02T06:27:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-98-29580e",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T08:10:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-98-29580e",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T08:30:00.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-98-29580e",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T18:12:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-98-29580e",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T19:06:00.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-98-29580e",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T20:03:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-98-29580e",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T11:46:30.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-98-29580e",
+      "plc_id": "PLC-3",
+      "start": "2026-12-02T04:46:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-98-29580e",
+      "plc_id": "PLC-3",
+      "start": "2026-12-02T05:31:00.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-99-32c6f4",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T09:14:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-99-32c6f4",
+      "plc_id": "PLC-1",
+      "start": "2026-12-01T18:24:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-99-32c6f4",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T08:19:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-99-32c6f4",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T13:15:30.000000",
+      "true_class": "malicious_setpoint",
+      "moments": {
+        "first_window": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "2_windows_later": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        },
+        "end": {
+          "m3": "malicious_setpoint",
+          "rules": "malicious_setpoint"
+        }
+      }
+    },
+    {
+      "run_id": "seed-99-32c6f4",
+      "plc_id": "PLC-2",
+      "start": "2026-12-01T20:06:30.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    },
+    {
+      "run_id": "seed-99-32c6f4",
+      "plc_id": "PLC-2",
+      "start": "2026-12-02T01:40:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-99-32c6f4",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T14:52:00.000000",
+      "true_class": "reconnaissance",
+      "moments": {
+        "first_window": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "2_windows_later": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        },
+        "end": {
+          "m3": "reconnaissance",
+          "rules": "reconnaissance"
+        }
+      }
+    },
+    {
+      "run_id": "seed-99-32c6f4",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T17:34:30.000000",
+      "true_class": "sensor_spoofing",
+      "moments": {
+        "first_window": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "2_windows_later": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        },
+        "end": {
+          "m3": "sensor_spoofing",
+          "rules": "sensor_spoofing"
+        }
+      }
+    },
+    {
+      "run_id": "seed-99-32c6f4",
+      "plc_id": "PLC-3",
+      "start": "2026-12-01T22:46:00.000000",
+      "true_class": "command_flood",
+      "moments": {
+        "first_window": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "2_windows_later": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        },
+        "end": {
+          "m3": "command_flood",
+          "rules": "command_flood"
+        }
+      }
+    },
+    {
+      "run_id": "seed-99-32c6f4",
+      "plc_id": "PLC-3",
+      "start": "2026-12-02T03:51:00.000000",
+      "true_class": "normal",
+      "moments": {
+        "first_window": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "2_windows_later": {
+          "m3": "normal",
+          "rules": "normal"
+        },
+        "end": {
+          "m3": "normal",
+          "rules": "normal"
+        }
+      }
+    }
+  ],
+  "reliability": [
+    {
+      "from": 0,
+      "to": 0.05,
+      "number": 1029,
+      "mean_probability": 0.010285787114676832,
+      "share_of_attacks": 0.0
+    },
+    {
+      "from": 0.05,
+      "to": 0.2,
+      "number": 47,
+      "mean_probability": 0.12184031867187199,
+      "share_of_attacks": 0.2553191489361702
+    },
+    {
+      "from": 0.2,
+      "to": 0.5,
+      "number": 27,
+      "mean_probability": 0.3796389422966056,
+      "share_of_attacks": 0.2962962962962963
+    },
+    {
+      "from": 0.5,
+      "to": 0.8,
+      "number": 318,
+      "mean_probability": 0.6874428020648502,
+      "share_of_attacks": 0.8144654088050315
+    },
+    {
+      "from": 0.8,
+      "to": 0.95,
+      "number": 795,
+      "mean_probability": 0.8836316019657411,
+      "share_of_attacks": 0.9672955974842767
+    },
+    {
+      "from": 0.95,
+      "to": 1,
+      "number": 953,
+      "mean_probability": 0.98791523464154,
+      "share_of_attacks": 1.0
+    }
+  ],
+  "missed_spoofing": {
+    "PLC-2": {
+      "all": {
+        "windows": 683,
+        "missed": 222
+      },
+      "late": {
+        "windows": 0,
+        "missed": 0
+      }
+    },
+    "PLC-3": {
+      "all": {
+        "windows": 657,
+        "missed": 49
+      },
+      "late": {
+        "windows": 68,
+        "missed": 1
       }
     }
   },
   "ablation": {
     "Modbus-only (+ raw setpoints)": {
       "validation": {
-        "macro_f1": 0.7758668726234651,
-        "triggered_macro_f1": 0.7621964841052451,
-        "triggered_log_loss": 0.4533169848971223,
-        "triggered_brier": 0.23841192205221864,
+        "macro_f1": 0.808143558159746,
+        "triggered_macro_f1": 0.8087388652432143,
+        "triggered_log_loss": 0.4526108641641724,
+        "triggered_brier": 0.23909268073447723,
         "events": {
           "correct": 15,
           "triggered": 20,
@@ -522,10 +4079,10 @@
         }
       },
       "validation_known_source": {
-        "macro_f1": 0.7872083394367004,
-        "triggered_macro_f1": 0.8284505265752096,
-        "triggered_log_loss": 0.45706251822534943,
-        "triggered_brier": 0.22503108978468522,
+        "macro_f1": 0.8271202663713796,
+        "triggered_macro_f1": 0.852004336596821,
+        "triggered_log_loss": 0.41999980916421054,
+        "triggered_brier": 0.2160064621371747,
         "events": {
           "correct": 15,
           "triggered": 20,
@@ -533,12 +4090,12 @@
         }
       },
       "trial": {
-        "macro_f1": 0.7992701146467813,
-        "triggered_macro_f1": 0.7525343893665327,
-        "triggered_log_loss": 1.2001400953912067,
-        "triggered_brier": 0.5181455554036493,
+        "macro_f1": 0.8210780039274699,
+        "triggered_macro_f1": 0.7837484384398038,
+        "triggered_log_loss": 1.1199858427206164,
+        "triggered_brier": 0.4999686211605916,
         "events": {
-          "correct": 60,
+          "correct": 63,
           "triggered": 93,
           "total": 95
         }
@@ -546,34 +4103,34 @@
     },
     "Telemetry-only (raw sensors)": {
       "validation": {
-        "macro_f1": 0.40817833407640175,
-        "triggered_macro_f1": 0.4132378083455649,
-        "triggered_log_loss": 0.5289364025279274,
-        "triggered_brier": 0.28458184102462425,
+        "macro_f1": 0.39831451935970813,
+        "triggered_macro_f1": 0.3707154865606691,
+        "triggered_log_loss": 0.5598499644427047,
+        "triggered_brier": 0.303489270957375,
+        "events": {
+          "correct": 2,
+          "triggered": 20,
+          "total": 20
+        }
+      },
+      "validation_known_source": {
+        "macro_f1": 0.4017289112326646,
+        "triggered_macro_f1": 0.37561729158125756,
+        "triggered_log_loss": 0.4909464898261368,
+        "triggered_brier": 0.2616040030077629,
         "events": {
           "correct": 4,
           "triggered": 20,
           "total": 20
         }
       },
-      "validation_known_source": {
-        "macro_f1": 0.41032072356870025,
-        "triggered_macro_f1": 0.41775073028237586,
-        "triggered_log_loss": 0.46357003220899345,
-        "triggered_brier": 0.2462669732845543,
-        "events": {
-          "correct": 5,
-          "triggered": 20,
-          "total": 20
-        }
-      },
       "trial": {
-        "macro_f1": 0.39473045375410015,
-        "triggered_macro_f1": 0.32511533416672916,
-        "triggered_log_loss": 1.4280211860522676,
-        "triggered_brier": 0.6356609083942258,
+        "macro_f1": 0.3882647700999865,
+        "triggered_macro_f1": 0.318818040969225,
+        "triggered_log_loss": 1.4054729475024859,
+        "triggered_brier": 0.6462741888277098,
         "events": {
-          "correct": 7,
+          "correct": 6,
           "triggered": 93,
           "total": 95
         }
@@ -581,32 +4138,32 @@
     },
     "Fused (no M1/M2)": {
       "validation": {
-        "macro_f1": 0.7943276079014361,
-        "triggered_macro_f1": 0.7703865257421162,
-        "triggered_log_loss": 0.45390608824551737,
-        "triggered_brier": 0.27284206612324613,
+        "macro_f1": 0.7960102619040906,
+        "triggered_macro_f1": 0.7704519081597105,
+        "triggered_log_loss": 0.2779350532221931,
+        "triggered_brier": 0.1865080408839826,
         "events": {
-          "correct": 14,
+          "correct": 15,
           "triggered": 20,
           "total": 20
         }
       },
       "validation_known_source": {
-        "macro_f1": 0.7948629431293486,
-        "triggered_macro_f1": 0.7694619020477043,
-        "triggered_log_loss": 0.4587559555962692,
-        "triggered_brier": 0.2754155028485007,
+        "macro_f1": 0.7960102619040906,
+        "triggered_macro_f1": 0.7709170091994519,
+        "triggered_log_loss": 0.27731499850679214,
+        "triggered_brier": 0.1858611179656407,
         "events": {
-          "correct": 14,
+          "correct": 15,
           "triggered": 20,
           "total": 20
         }
       },
       "trial": {
-        "macro_f1": 0.7974534011314034,
-        "triggered_macro_f1": 0.7354913527306552,
-        "triggered_log_loss": 0.6813542410396896,
-        "triggered_brier": 0.45714858784290663,
+        "macro_f1": 0.7990508236715325,
+        "triggered_macro_f1": 0.7368946287056061,
+        "triggered_log_loss": 0.5285850302131335,
+        "triggered_brier": 0.37487242646190333,
         "events": {
           "correct": 57,
           "triggered": 93,
@@ -616,34 +4173,34 @@
     },
     "Fused + M2 (published)": {
       "validation": {
-        "macro_f1": 0.858779192688403,
-        "triggered_macro_f1": 0.6830134073480785,
-        "triggered_log_loss": 0.8425146646650575,
-        "triggered_brier": 0.49164956243384506,
+        "macro_f1": 0.9442417732542774,
+        "triggered_macro_f1": 0.9748826623547785,
+        "triggered_log_loss": 0.08653411989780495,
+        "triggered_brier": 0.04221029879960504,
         "events": {
-          "correct": 18,
+          "correct": 19,
           "triggered": 20,
           "total": 20
         }
       },
       "validation_known_source": {
-        "macro_f1": 0.859893364943046,
-        "triggered_macro_f1": 0.684074122278133,
-        "triggered_log_loss": 0.8526309343848627,
-        "triggered_brier": 0.5001327282657158,
+        "macro_f1": 0.9446425603988449,
+        "triggered_macro_f1": 0.9757445920763663,
+        "triggered_log_loss": 0.08717489200576013,
+        "triggered_brier": 0.04264148120833148,
         "events": {
-          "correct": 18,
+          "correct": 19,
           "triggered": 20,
           "total": 20
         }
       },
       "trial": {
-        "macro_f1": 0.9108024262159269,
-        "triggered_macro_f1": 0.7620090053740964,
-        "triggered_log_loss": 0.6771050158353837,
-        "triggered_brier": 0.398881820630006,
+        "macro_f1": 0.9613521798272311,
+        "triggered_macro_f1": 0.9812550075370714,
+        "triggered_log_loss": 0.1256794866006035,
+        "triggered_brier": 0.06374386985640491,
         "events": {
-          "correct": 90,
+          "correct": 88,
           "triggered": 93,
           "total": 95
         }
@@ -651,10 +4208,10 @@
     },
     "Fused + M1 + M2": {
       "validation": {
-        "macro_f1": 0.8403069562686426,
-        "triggered_macro_f1": 0.667601677379537,
-        "triggered_log_loss": 0.7776176335853364,
-        "triggered_brier": 0.48944451906471154,
+        "macro_f1": 0.9407232023936001,
+        "triggered_macro_f1": 0.9745421163903416,
+        "triggered_log_loss": 0.090772198588925,
+        "triggered_brier": 0.04626088809826313,
         "events": {
           "correct": 18,
           "triggered": 20,
@@ -662,23 +4219,23 @@
         }
       },
       "validation_known_source": {
-        "macro_f1": 0.8376729717623945,
-        "triggered_macro_f1": 0.6634191847496692,
-        "triggered_log_loss": 0.7861462566245407,
-        "triggered_brier": 0.4970347011479111,
+        "macro_f1": 0.9418929118462763,
+        "triggered_macro_f1": 0.9764770757096992,
+        "triggered_log_loss": 0.09287813719984542,
+        "triggered_brier": 0.04742712970281556,
         "events": {
-          "correct": 18,
+          "correct": 19,
           "triggered": 20,
           "total": 20
         }
       },
       "trial": {
-        "macro_f1": 0.9100522538341373,
-        "triggered_macro_f1": 0.7800719731138319,
-        "triggered_log_loss": 0.6175597494522302,
-        "triggered_brier": 0.3711052781483324,
+        "macro_f1": 0.9606161331344136,
+        "triggered_macro_f1": 0.9792909948378051,
+        "triggered_log_loss": 0.11708487062545528,
+        "triggered_brier": 0.0590255209987056,
         "events": {
-          "correct": 83,
+          "correct": 85,
           "triggered": 93,
           "total": 95
         }
@@ -688,22 +4245,22 @@
   "resamples": [
     {
       "random_state": 0,
-      "validation_macro_f1": 0.8378132568718424,
-      "trial_macro_f1": 0.9074762461817858,
+      "validation_macro_f1": 0.9329101352171143,
+      "trial_macro_f1": 0.960337178801695,
       "trial_spoofing_by_plc": {
         "windows": {
           "PLC-2": {
-            "recall": 0.6691068814055637,
+            "recall": 0.6749633967789166,
             "rows": 683
           },
           "PLC-3": {
-            "recall": 0.8843226788432268,
+            "recall": 0.9269406392694064,
             "rows": 657
           }
         },
         "events": {
           "PLC-2": {
-            "correct": 16,
+            "correct": 13,
             "triggered": 18,
             "total": 19
           },
@@ -717,16 +4274,16 @@
     },
     {
       "random_state": 1,
-      "validation_macro_f1": 0.8580412471883605,
-      "trial_macro_f1": 0.9121590538778825,
+      "validation_macro_f1": 0.9438431340185142,
+      "trial_macro_f1": 0.9604298874760724,
       "trial_spoofing_by_plc": {
         "windows": {
           "PLC-2": {
-            "recall": 0.6793557833089312,
+            "recall": 0.6749633967789166,
             "rows": 683
           },
           "PLC-3": {
-            "recall": 0.9147640791476408,
+            "recall": 0.9254185692541856,
             "rows": 657
           }
         },
@@ -746,27 +4303,27 @@
     },
     {
       "random_state": 2,
-      "validation_macro_f1": 0.8569247460960432,
-      "trial_macro_f1": 0.9171152134021533,
+      "validation_macro_f1": 0.9403145429098947,
+      "trial_macro_f1": 0.9597631156253481,
       "trial_spoofing_by_plc": {
         "windows": {
           "PLC-2": {
-            "recall": 0.6530014641288433,
+            "recall": 0.6632503660322109,
             "rows": 683
           },
           "PLC-3": {
-            "recall": 0.8904109589041096,
+            "recall": 0.928462709284627,
             "rows": 657
           }
         },
         "events": {
           "PLC-2": {
-            "correct": 9,
+            "correct": 15,
             "triggered": 18,
             "total": 19
           },
           "PLC-3": {
-            "correct": 17,
+            "correct": 18,
             "triggered": 18,
             "total": 19
           }
@@ -775,27 +4332,27 @@
     },
     {
       "random_state": 3,
-      "validation_macro_f1": 0.8542558682160944,
-      "trial_macro_f1": 0.9110741784650761,
+      "validation_macro_f1": 0.9397248490494678,
+      "trial_macro_f1": 0.9583785497019907,
       "trial_spoofing_by_plc": {
         "windows": {
           "PLC-2": {
-            "recall": 0.6251830161054173,
+            "recall": 0.6749633967789166,
             "rows": 683
           },
           "PLC-3": {
-            "recall": 0.9208523592085236,
+            "recall": 0.928462709284627,
             "rows": 657
           }
         },
         "events": {
           "PLC-2": {
-            "correct": 16,
+            "correct": 15,
             "triggered": 18,
             "total": 19
           },
           "PLC-3": {
-            "correct": 16,
+            "correct": 17,
             "triggered": 18,
             "total": 19
           }
@@ -804,8 +4361,8 @@
     },
     {
       "random_state": 4,
-      "validation_macro_f1": 0.8569010501388657,
-      "trial_macro_f1": 0.914575143483319,
+      "validation_macro_f1": 0.9361327220734982,
+      "trial_macro_f1": 0.959399712245389,
       "trial_spoofing_by_plc": {
         "windows": {
           "PLC-2": {
@@ -813,18 +4370,18 @@
             "rows": 683
           },
           "PLC-3": {
-            "recall": 0.9162861491628614,
+            "recall": 0.9117199391171994,
             "rows": 657
           }
         },
         "events": {
           "PLC-2": {
-            "correct": 14,
+            "correct": 12,
             "triggered": 18,
             "total": 19
           },
           "PLC-3": {
-            "correct": 17,
+            "correct": 15,
             "triggered": 18,
             "total": 19
           }
@@ -834,12 +4391,12 @@
   ],
   "scoring_time_ms": {
     "m3_only": {
-      "median": 3.7434499995470105,
-      "max": 5.9793999998873915
+      "median": 5.18316647503525,
+      "max": 8.046500151976943
     },
     "m1_m2_m3": {
-      "median": 15.067549999912444,
-      "max": 22.938399999475223
+      "median": 17.995166475884616,
+      "max": 24.180416017770767
     }
   },
   "feature_version": 1,

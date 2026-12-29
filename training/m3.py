@@ -1,14 +1,15 @@
 """M3, the attack classifier: python -m training.m3 (Milestone 2, sections 4.1 and 5.3)
 
 Fits a multi-class HistGradientBoostingClassifier on PLC-agnostic features of train plus 5-fold run-grouped OOF M2
-residuals (scaled by attack-free OOF p90), with 1-parameter OOF temperature scaling on triggered rows. Logs the run to
-MLflow and writes docs/results/m3/.
+residuals (scaled by attack-free OOF p90), with 1-parameter OOF temperature scaling on triggered rows. Compares M3 with
+the simple rules of evaluation/m3.py, logs the run to MLflow and writes docs/results/m3/.
 """
 
 from __future__ import annotations
 
 import tempfile
 import time
+from math import ceil
 from pathlib import Path
 from statistics import median
 from typing import Optional
@@ -26,20 +27,22 @@ from sklearn.model_selection import GroupKFold
 from common.registers import REGISTERS
 from common.schemas import STAGE_FIELDS, AttackType
 from etl.snapshots import Snapshot, attack_free
-from etl.splits import CONFIG
 from evaluation.baselines import (
     ANY_COMMAND, SETPOINT, SNAPSHOTS, load_snapshots, majority_class, source_lines, sources, static_rules, table,
     write_results,
 )
-from features.windows import FEATURE_VERSION
+from evaluation.m3 import (
+    LATE, MOMENTS, changed_recently, longest_hold, missed_spoofing, per_alarm, reliability, rules,
+)
+from evaluation.metrics import simulated_days
+from features.windows import FEATURE_VERSION, WINDOW
 from models import load
 from models.m1 import score as m1_score
-from models.m2 import ALARM_SENSORS, AVERAGED, SENSORS, flag as m2_flag, plant_windows, score as m2_score
+from models.m2 import ALARM_SENSORS, SENSORS, flag as m2_flag, plant_windows, score as m2_score
 from models.m3 import (
-    CLASSES, CONTEXT_FEATURES, FEATURES, M2_CAP, MODBUS_FEATURES, NORMAL, PROB_CLIP, default_operator_ranges, matrix,
-    predict_proba, softmax,
+    CLASSES, FEATURES, LONGEST, M2_CAP, MODBUS_FEATURES, NEEDED, NORMAL, PROB_CLIP,
+    default_operator_ranges, matrix, predict_proba, softmax,
 )
-from simulator.config import load_config
 from training import m1 as m1_train
 from training import m2 as m2_train
 from training.command import publish, run_training
@@ -58,6 +61,10 @@ OOF_FOLDS = 5
 RESAMPLES = range(5)
 IMPORTANCE_REPEATS = 5
 TRAIN_OOF_M2_NORM_TRIGGER = 3.0  # train-only trigger proxy so validation thresholds never leak into M3 calibration
+RELIABILITY_BORDERS = (0.05, 0.2, 0.5, 0.8, 0.95)  # of the groups by the probability of an attack
+RELIABILITY_OFF = 0.1  # the text names the groups whose mean probability and real share differ by more
+F1_APART = 0.005  # the text calls a smaller difference about equal
+RULES = {"rules": "Rules", "rules_recent_change": "Rules, second form"}
 OUT = Path("docs/results/m3")
 EXPERIMENT = "m3"
 CHART = "confusion-matrix.png"
@@ -69,11 +76,12 @@ TELEMETRY_ONLY = (
     *(f"{s}_mean" for s in UNIQUE_SENSORS),
     *(f"{s}_last" for s in UNIQUE_SENSORS),
 )
+PUBLISHED = "Fused + M2 (published)"
 ABLATIONS = (
-    ("Modbus-only (+ raw setpoints)", (*MODBUS_FEATURES, *SETPOINTS)),
+    ("Modbus-only (+ raw setpoints)", (*MODBUS_FEATURES, "windows_since_change", *SETPOINTS)),
     ("Telemetry-only (raw sensors)", TELEMETRY_ONLY),
-    ("Fused (no M1/M2)", (*MODBUS_FEATURES, *CONTEXT_FEATURES, "sp_out_of_range", "sensor_out_of_band")),
-    ("Fused + M2 (published)", FEATURES),
+    ("Fused (no M1/M2)", tuple(name for name in FEATURES if name != "m2_alarm_norm")),
+    (PUBLISHED, FEATURES),
 )
 
 
@@ -88,9 +96,9 @@ def labels_y(snapshot: Snapshot) -> np.ndarray:
 
 
 def sample_weights(y: np.ndarray) -> np.ndarray:
-    """Square-root inverse frequency weights."""
+    """Fourth root of the inverse frequency."""
     counts = np.bincount(y, minlength=len(CLASSES)).astype(float)
-    weights = np.sqrt(counts.max() / np.maximum(counts, 1.0))
+    weights = (counts.max() / np.maximum(counts, 1.0)) ** 0.25
     return weights[y]
 
 
@@ -172,7 +180,6 @@ def fit(
     train: Snapshot,
     m2_scores: Optional[np.ndarray],
     m2_scales: Optional[dict[str, float]],
-    safe_bands: dict,
     features: tuple[str, ...] = FEATURES,
     trigger_flags: Optional[np.ndarray] = None,
     resample: Optional[int] = None,
@@ -181,7 +188,7 @@ def fit(
     operator_ranges = default_operator_ranges()
     y_all = labels_y(train)
     x_all = matrix(train.table, features, m2_scores=m2_scores, m2_scales=m2_scales,
-                   safe_bands=safe_bands, operator_ranges=operator_ranges, m2_cap=M2_CAP)
+                   operator_ranges=operator_ranges, m2_cap=M2_CAP)
     runs_all = train.column("run_id")
 
     if resample is not None:
@@ -204,7 +211,6 @@ def fit(
         "features": tuple(features),
         "m2_scales": dict(m2_scales) if m2_scales else None,
         "m2_cap": M2_CAP,
-        "safe_bands": safe_bands,
         "operator_ranges": operator_ranges,
         "feature_importances": {},
         "feature_version": FEATURE_VERSION,
@@ -217,8 +223,8 @@ def compute_importances(artifact: dict, snapshot: Snapshot, m2_scores: Optional[
     """Permutation feature importance (macro F1 drop) on snapshot, stored in artifact for explainability."""
     x = matrix(
         snapshot.table, artifact["features"], m2_scores=m2_scores,
-        m2_scales=artifact.get("m2_scales"), safe_bands=artifact.get("safe_bands"),
-        operator_ranges=artifact.get("operator_ranges"), m2_cap=artifact.get("m2_cap", M2_CAP),
+        m2_scales=artifact.get("m2_scales"), operator_ranges=artifact.get("operator_ranges"),
+        m2_cap=artifact.get("m2_cap", M2_CAP),
     )
     y = labels_y(snapshot)
     result = permutation_importance(
@@ -309,15 +315,21 @@ def evaluate_split(
     }
 
 
+def evaluate_rules(snapshot: Snapshot, predicted: np.ndarray, trigger_flags: np.ndarray) -> dict:
+    """The measures of evaluate_split() that make sense without probabilities. predicted: the class of every row."""
+    certain = np.eye(len(CLASSES))[[CLASS_INDEX[name] for name in predicted]]
+    measured = evaluate_split({}, snapshot, None, trigger_flags, probs=certain)
+    return {key: measured[key] for key in ("macro_f1", "per_class", "normal_false_positives")}
+
+
 def _ablation_with_m1(
     train: Snapshot, oof_m1: np.ndarray, oof_m2: np.ndarray, m2_scales: dict[str, float],
-    safe_bands: dict, train_trig: np.ndarray, snapshots: dict[str, Snapshot], split_signals: dict,
+    train_trig: np.ndarray, snapshots: dict[str, Snapshot], split_signals: dict,
 ) -> dict[str, dict]:
     """Offline-only ablation arm adding m1_score without coupling models/m3.py serving API to M1."""
     ranges = default_operator_ranges()
     x_tr = np.column_stack([
-        matrix(train.table, FEATURES, m2_scores=oof_m2, m2_scales=m2_scales,
-               safe_bands=safe_bands, operator_ranges=ranges, m2_cap=M2_CAP),
+        matrix(train.table, FEATURES, m2_scores=oof_m2, m2_scales=m2_scales, operator_ranges=ranges, m2_cap=M2_CAP),
         oof_m1,
     ])
     y_tr = labels_y(train)
@@ -329,7 +341,7 @@ def _ablation_with_m1(
         s1, s2, trig = split_signals[name]
         x_ev = np.column_stack([
             matrix(snapshots[name].table, FEATURES, m2_scores=s2, m2_scales=m2_scales,
-                   safe_bands=safe_bands, operator_ranges=ranges, m2_cap=M2_CAP),
+                   operator_ranges=ranges, m2_cap=M2_CAP),
             s1,
         ])
         raw = clf.predict_proba(x_ev)
@@ -348,22 +360,22 @@ def _ablation_with_m1(
 
 def scoring_time_ms(artifact: dict, m1_artifact: dict, m2_artifact: dict, snapshot: Snapshot,
                     windows: int = 200) -> dict:
-    """Median and max time to score one 3-PLC window: M3 alone and M1+M2+M3 combined."""
+    """Median and max time to score the newest 3-PLC window from the rows that serving holds: M3 alone and all three."""
     rows = plant_windows(snapshot.table).rows
     m3_times, all_times = [], []
-    for i in range(min(windows, len(rows) - AVERAGED)):
-        held = snapshot.table.take(rows[i:i + AVERAGED + 1].ravel())
-        latest = snapshot.table.take(rows[i + AVERAGED].ravel())
+    for i in range(min(windows, len(rows) - LONGEST)):
+        held = snapshot.table.take(rows[i:i + NEEDED].ravel())
+        latest = snapshot.table.take(rows[i + LONGEST].ravel())
         t0 = time.perf_counter()
         m1_score(m1_artifact, latest)
-        m2_s = m2_score(m2_artifact, held)[-len(latest):]
+        m2_s = m2_score(m2_artifact, held)
         t_m3 = time.perf_counter()
-        predict_proba(artifact, latest, m2_scores=m2_s)
+        predict_proba(artifact, held, m2_scores=m2_s)
         t_end = time.perf_counter()
         m3_times.append((t_end - t_m3) * 1000)
         all_times.append((t_end - t0) * 1000)
     if not m3_times:
-        raise ValueError(f"scoring_time_ms needs more than {AVERAGED} plant windows")
+        raise ValueError(f"scoring_time_ms needs at least {NEEDED} plant windows")
     return {
         "m3_only": {"median": median(m3_times), "max": max(m3_times)},
         "m1_m2_m3": {"median": median(all_times), "max": max(all_times)},
@@ -405,29 +417,63 @@ def draw_confusion(matrix_rows: list[list[int]], path: Path) -> bool:
 
 README = """# M3: attack classifier
 
-M3 reaches **{val_mf1:.3f}** macro F1 on `validation` (majority-class baseline: {val_base:.3f}), **{known_mf1:.3f}** on `validation_known_source` (baseline: {known_base:.3f}), and **{trial_mf1:.3f}** on `trial` (baseline: {trial_base:.3f}). On triggered windows of `trial`, it classifies **{trial_ev_ok}/{trial_ev_trig}** triggered attacks ({trial_ev_tot} total, {trial_untrig} untriggered) correctly at the first flagged window, with a triggered macro F1 of **{trial_trig_mf1:.3f}** and triggered log-loss of **{trial_trig_ll:.3f}**.
+{answer} Macro F1 is the mean of the F1 values of the five classes, so a rare class counts as much as normal operation. A difference below {f1_apart} counts as about equal. M3 gives a probability for each class, the rules give none.
 
-- **Unseen PLC-3 spoofing generalizes.** `train` only contains spoofing on PLC-2. Using PLC-agnostic features and a capped OOF-normalized M2 residual, M3 reaches {plc2_win:.2f} window recall ({plc2_ev}) on PLC-2 spoofing and {plc3_win:.2f} ({plc3_ev}) on unseen PLC-3 spoofing on `trial`.
-- **Spoofing false positives remain the main weakness.** Precision for `sensor_spoofing` is {val_spoof_prec:.3f} on `validation` ({val_norm_fp} normal false positives) and {trial_spoof_prec:.3f} on `trial` ({trial_norm_fp} normal false positives). On `validation` triggered windows, `Modbus-only (+ raw setpoints)` and `Fused (no M1/M2)` achieve both higher triggered macro F1 and lower triggered log-loss than `Fused + M2 (published)`, because they rarely fire on spoofing residuals.
-- **Compromised known sources hold up.** Dropping `unknown_source_commands` and `sources` keeps `validation_known_source` macro F1 at {known_mf1:.3f} (vs {val_mf1:.3f} on `validation`).
-- **Two streams earn their place.** `Telemetry-only (raw sensors)` reaches {tel_only_trial:.3f} macro F1 on `trial`; `Modbus-only (+ raw setpoints)` reaches {mod_only_trial:.3f}; `Fused + M2 (published)` reaches {trial_mf1:.3f}.
-- **M3 is evaluated on `trial` with nothing chosen on it.** Design decisions were settled on ad-hoc seeds 41 to 78. Test seeds 26 to 35 are not used.
+**Known limits, from trials before the build.** M3 follows a spoofing attack for about 20 minutes after the setpoint change: in 8 attacks of 60 minutes at PLC-3 (seeds 61 to 68), it called none of the 640 windows from the 40th on spoofing, although M2 flagged all of them. M3 calls slow floods normal: it found none of 120 floods with about 4 to 9 writes per window (seeds 51 to 70), but the rule on the number of writes finds them.
+
+- **All splits.** {all_splits} In `validation_known_source`, scans and floods come from the address of the HMI. `trial` has {days:.0f} days.
+- **Classes on `trial`, next to the better form of the rules for each class.** {by_class} The lowest F1 of M3 is that of `{lowest}`: {lowest_f1[f1]:.3f} (precision {lowest_f1[precision]:.3f}, recall {lowest_f1[recall]:.3f}). Precision is the share of right windows among those that M3 gives a class. Recall is the share of the true windows of a class that M3 finds. F1 is their harmonic mean.
+- **Alarms with an attack on `trial`: {n_real}.** M3 gives the right class to {named_m3}. For the second form of the rules it is {named_rules}.
+- **False alarms on `trial`: {n_false}.** M3 calls an attack: {false_m3}. For the second form of the rules it is {false_rules}.
+- **Normal windows of `trial` called an attack.** {normal_called}
+- **Spoofing on `trial`, per PLC.** `train` has spoofing at PLC-2 only. {spoofing_by_plc}
+- **What the inputs add.** On `trial`, macro F1 is {trial_mf1:.3f} with all inputs of M3, {mod_only_trial:.3f} with `Modbus-only (+ raw setpoints)` and {tel_only_trial:.3f} with `Telemetry-only (raw sensors)`. Input sets whose macro F1 is at least {f1_apart} above that of `{published}`: {sets_above}
+- **Probabilities.** Groups of flagged windows on `trial` whose mean probability and real share of attacks differ by more than {off}: {groups_off}.
+- **Nothing was chosen on `trial`.** It only compared the two finished versions of M3. The design comes from trials on seeds 41 to 80. The test seeds 26 to 35 are not used.
 
 Written by `python -m training.m3`. All numbers are in [summary.json](summary.json). MLflow run: `{mlflow_run}`, experiment `{experiment}`.
 
 {sources}
 
-## Summary across splits
+## Windows
+
+A window has the class with the highest probability. It is flagged if a static rule, M1 or M2 raises an alarm. "Named at first" counts the attacks to which M3 gives the right class in their first flagged window. Log-loss is the mean of minus the logarithm of the probability of the true class, so a sure mistake costs a lot. The Brier score is the mean squared distance between the probabilities and the truth. Both are 0 for a perfect model.
 
 {split_table}
 
-## Per-class F1 on `trial`
+F1 per class, next to the rules:
+
+{rules_table}
+
+The rules, in this order: more writes than in any attack-free window of `train` are a flood. Commands for more registers than in any of these windows are a scan. A setpoint outside the operator range is a malicious setpoint. An alarm of M2 is spoofing. Anything else is normal. The threshold of M2 was chosen on `validation`, so the rules can look better there than on new days.
+
+In the second form, an alarm of M2 counts only if a setpoint of the PLC changed at most {hold} windows ago. No spoofing attack of `train` held its setpoint for longer.
+
+M3 per class on `trial`:
 
 {per_class_table}
 
-## Confusion matrix on `trial` (rows: true, columns: predicted)
+Confusion matrix of M3 on `trial` (rows: true, columns: predicted):
 
 {confusion_table}{chart_block}
+
+## Alarms on `trial`
+
+An alarm is a group of flagged windows, as [metrics.py](../../../evaluation/metrics.py) defines it. M3 and the second form of the rules are asked at three moments, each time about the flagged windows so far. M3 takes the window with the lowest probability of normal. The rules take the most frequent attack class. The true class is the most frequent attack type of all its flagged windows, or normal for a false alarm.
+
+{alarm_table}
+
+## Reliability on `trial`
+
+Flagged windows in groups by their probability of an attack, which is 1 minus the probability of normal. The windows of one attack are not independent, so the groups hold less evidence than their numbers suggest.
+
+{reliability_table}
+
+## Spoofing windows that M3 misses on `trial`
+
+{missed_table}
+
+{missed_note}
 
 ## Feature importance on `validation` (permutation macro F1 drop)
 
@@ -435,46 +481,96 @@ Written by `python -m training.m3`. All numbers are in [summary.json](summary.js
 
 ## Five-way stream ablation
 
-Note: `Modbus-only` and `Telemetry-only` use raw stream columns (including setpoints or sensors) without `CONTEXT_FEATURES`, whereas `Fused (no M1/M2)` and `Fused + M2 (published)` use PLC-agnostic summary flags.
+Note: `Modbus-only` and `Telemetry-only` use raw stream columns (setpoints or sensors) without the context flags. `Modbus-only` also has `windows_since_change`, because it comes from the setpoints alone. `Fused (no M1/M2)` and `Fused + M2 (published)` use PLC-agnostic inputs. In brackets: macro F1 and log-loss on flagged windows.
 
 {ablation_table}
 
 ## Spread over resampled training days
 
-Resampling draws the 20 days of `train` with replacement (5 random states) using the fixed OOF M2 residuals, measuring M3 training-day spread only.
+The {n_days} days of `train` are drawn again with replacement, once for each of {n_states} random states. The M2 residuals stay fixed, so this is the spread of M3 only. They are out-of-fold (OOF): those of a day come from an M2 that has not learned from this day. "Attacks named" counts as in [Windows](#windows).
 
 {resample_table}
 
 ## Model
 
-- `HistGradientBoostingClassifier` (`max_iter=200`, `learning_rate=0.05`, `l2_regularization=1.0`, `early_stopping=False`, `random_state=0`) with square-root class weights, followed by 1-parameter OOF temperature scaling (`T = {temperature}`) on train-OOF triggered rows.
-- Features ({n_features}): {feature_list}.
+- `HistGradientBoostingClassifier` (`max_iter=200`, `learning_rate=0.05`, `l2_regularization=1.0`, `early_stopping=False`, `random_state=0`) with the fourth root of the inverse class frequency as weight, followed by temperature scaling (`T = {temperature}`) on the flagged rows of `train`. Temperature scaling divides the logarithms of the probabilities by one number T: above 1 it makes them less sure, and the most likely class stays the same.
+- Features ({n_features}): {feature_list}. The [brief](../../briefs/m3-attack-classifier.md) explains them.
 - M2 residual scales come from the 90th percentile of `attack_free(train)` 5-fold GroupKFold OOF residuals, capped at {m2_cap:.1f}. M3 never trains on `sweep` rows directly, though M2 uses `sweep`.
-- Scoring one 3-PLC window takes {m3_med:.1f} ms for M3 alone (max {m3_max:.1f} ms) and {all_med:.1f} ms for M1 + M2 + M3 combined (max {all_max:.1f} ms). The plan allows 100 ms.
+- Scoring the newest 3-PLC window from the rows of the last {needed} windows takes {m3_med:.1f} ms for M3 alone (max {m3_max:.1f} ms) and {all_med:.1f} ms for M1 + M2 + M3 combined (max {all_max:.1f} ms). The plan allows 100 ms.
 """
 
 
-def render_readme(summary: dict, snapshots: dict[str, Snapshot], has_chart: bool = True) -> str:
-    """Format README.md directly from summary so text and JSON cannot drift."""
-    results = summary["splits"]
-    baselines = summary["majority_class_macro_f1"]
-    tr_res = results["trial"]
-    val_res = results["validation"]
-    p2_w = tr_res["spoofing_by_plc"]["windows"].get("PLC-2", {"recall": 0.0})["recall"]
-    p3_w = tr_res["spoofing_by_plc"]["windows"].get("PLC-3", {"recall": 0.0})["recall"]
-    p2_e = tr_res["spoofing_by_plc"]["events"].get("PLC-2", {"correct": 0, "triggered": 0, "total": 0})
-    p3_e = tr_res["spoofing_by_plc"]["events"].get("PLC-3", {"correct": 0, "triggered": 0, "total": 0})
+def f1_difference(a: float, b: float) -> float:
+    """a - b of two F1 values as the text prints them. 0 if they are about equal."""
+    apart = round(round(a, 3) - round(b, 3), 3)
+    return apart if abs(apart) >= F1_APART else 0.0
 
-    split_rows = []
+
+def render_readme(summary: dict, snapshots: dict[str, Snapshot], has_chart: bool = True) -> str:
+    """Format README.md directly from summary so text and JSON cannot drift. Every comparison follows the numbers."""
+    results, by_rule, baselines = summary["splits"], summary["rules"], summary["majority_class_macro_f1"]
+    tr_res, ablation = results["trial"], summary["ablation"]
+
+    def verdict(split: str) -> tuple[float, float, str]:
+        """Macro F1 of M3, that of the better form of the rules, and what this says."""
+        m3, better = results[split]["macro_f1"], max(r["macro_f1"] for r in by_rule[split].values())
+        apart = f1_difference(m3, better)
+        return m3, better, "M3 is better" if apart > 0 else "the rules are better" if apart < 0 else "about equal"
+
+    m3, better, says = verdict("trial")
+    answer = (f"On `trial`, M3 reaches a macro F1 of **{m3:.3f}** per window. Simple rules reach **{better:.3f}** in "
+              f"the better of two forms: {says}.")
+    all_splits = " ".join(
+        f"On `{split}`: M3 {m3:.3f}, the rules {better:.3f}, the majority class {baselines[split]:.3f} ({says})."
+        for split in MEASURED for m3, better, says in (verdict(split),))
+
+    apart = {cls: f1_difference(tr_res["per_class"][cls]["f1"], max(
+        r["per_class"][cls]["f1"] for r in by_rule["trial"].values())) for cls in CLASSES}
+    by_class = " ".join(f"{label}: {', '.join(f'`{cls}`' for cls in names) or 'none'}." for label, names in (
+        ("M3 is better", [cls for cls in CLASSES if apart[cls] > 0]),
+        ("About equal", [cls for cls in CLASSES if apart[cls] == 0]),
+        ("The rules are better", [cls for cls in CLASSES if apart[cls] < 0])))
+    lowest = min(CLASSES, key=lambda cls: tr_res["per_class"][cls]["f1"])
+
+    real, false = ([a for a in summary["alarms"] if (a["true_class"] == NORMAL) == is_false]
+                   for is_false in (False, True))
+    named, called = (
+        {who: [sum((a["moments"][m][who] == a["true_class"]) == right for a in alarms) for m in MOMENTS]
+         for who in ("m3", "rules")} for alarms, right in ((real, True), (false, False)))
+
+    def at_moments(counts: list[int]) -> str:
+        return f"{counts[0]} in the first window, {counts[1]} after 2 more windows and {counts[2]} at the end"
+
+    sets_above = " ".join(
+        f"On `{split}`: {', '.join(above) or 'none'}." for split in MEASURED for above in ([
+            f"`{label}` on {where} ({d[split][key]:.3f}, published {ablation[PUBLISHED][split][key]:.3f})"
+            for key, where in (("macro_f1", "all windows"), ("triggered_macro_f1", "flagged windows"))
+            for label, d in ablation.items()
+            if f1_difference(d[split][key], ablation[PUBLISHED][split][key]) > 0],))
+    groups_off = ", ".join(
+        f"{g['from']:g} to {g['to']:g} (mean {g['mean_probability']:.3f}, real {g['share_of_attacks']:.3f})"
+        for g in summary["reliability"]
+        if g["number"] and abs(g["mean_probability"] - g["share_of_attacks"]) > RELIABILITY_OFF) or "none"
+
+    spoofing = tr_res["spoofing_by_plc"]
+    spoofing_by_plc = " ".join(
+        f"At {plc}, M3 finds {w['recall']:.2f} of the {w['rows']} windows and names {e['correct']} of "
+        f"{e['triggered']} flagged attacks in their first flagged window ({e['total']} attacks)."
+        for plc, w in spoofing["windows"].items() for e in (spoofing["events"][plc],))
+
+    split_rows, rule_rows = [], []
     for name in MEASURED:
-        r = results[name]
+        r, normal = results[name], results[name]["normal_false_positives"]
         split_rows.append([
             f"`{name}`", f"{baselines[name]:.3f}", f"{r['macro_f1']:.3f}",
             f"{r['triggered']['macro_f1']:.3f}", f"{r['triggered']['log_loss']:.3f}",
             f"{r['triggered']['brier']:.3f}",
             f"{r['events']['correct']}/{r['events']['triggered']} ({r['events']['total']} total)",
-            f"{r['normal_false_positives']['total']} ({r['normal_false_positives']['in_settling']} settle, {r['normal_false_positives']['in_maintenance']} maint)",
+            f"{normal['total']} ({normal['in_settling']} settling, {normal['in_maintenance']} maintenance)",
         ])
+        rule_rows += [[f"`{name}`", label, f"{d['macro_f1']:.3f}",
+                       *(f"{d['per_class'][cls]['f1']:.3f}" for cls in CLASSES), d["normal_false_positives"]["total"]]
+                      for label, d in (("M3", r), *((RULES[form], d) for form, d in by_rule[name].items()))]
 
     per_class_rows = [
         [cls, f"{tr_res['per_class'][cls]['precision']:.3f}", f"{tr_res['per_class'][cls]['recall']:.3f}",
@@ -486,11 +582,9 @@ def render_readme(summary: dict, snapshots: dict[str, Snapshot], has_chart: bool
         for feat, score in summary["feature_importances"].items()
     ]
     ablation_rows = [
-        [label,
-         f"{d['validation']['macro_f1']:.3f} ({d['validation']['triggered_macro_f1']:.3f}/{d['validation']['triggered_log_loss']:.3f})",
-         f"{d['validation_known_source']['macro_f1']:.3f} ({d['validation_known_source']['triggered_macro_f1']:.3f}/{d['validation_known_source']['triggered_log_loss']:.3f})",
-         f"{d['trial']['macro_f1']:.3f} ({d['trial']['triggered_macro_f1']:.3f}/{d['trial']['triggered_log_loss']:.3f})"]
-        for label, d in summary["ablation"].items()
+        [label, *(f"{r['macro_f1']:.3f} ({r['triggered_macro_f1']:.3f}/{r['triggered_log_loss']:.3f})"
+                  for r in (d[split] for split in MEASURED))]
+        for label, d in ablation.items()
     ]
     resample_rows = []
     for r in summary["resamples"]:
@@ -504,41 +598,65 @@ def render_readme(summary: dict, snapshots: dict[str, Snapshot], has_chart: bool
             f"{w.get('PLC-3', {'recall': 0.0})['recall']:.2f} ({e3['correct']}/{e3['triggered']})",
         ])
 
+    missed = dict(sorted(summary["missed_spoofing"].items()))
+    spoofed = [a for a in snapshots["trial"].attacks if a.attack_type is AttackType.SENSOR_SPOOFING]
+    hold = {plc: max(a.parameters["restored_after_s"] for a in spoofed if a.target_plc == plc) for plc in missed}
+    missed_note = [f"At {plc}, every attack put the setpoint back within {ceil(hold[plc] / 60)} minutes, so there is "
+                   "no such window (0 of 0)." for plc, parts in missed.items() if not parts["late"]["windows"]]
+    if len(missed_note) < len(missed):
+        longest = max((a.end_ts - a.start_ts).total_seconds() for a in spoofed)
+        missed_note.insert(0, f"These attacks last at most {ceil(longest / 60)} minutes, so the last column covers at "
+                              f"most windows {LATE} to {ceil(longest / WINDOW.total_seconds()) - 1} after the change.")
+
+    def share(value: Optional[float]) -> str:
+        return "none" if value is None else f"{value:.3f}"
+
     temp = summary["temperature"]
     temp_str = "none" if temp is None else f"{temp:.3f}"
     latency = summary["scoring_time_ms"]
 
     return README.format(
-        val_mf1=val_res["macro_f1"], val_base=baselines["validation"],
-        known_mf1=results["validation_known_source"]["macro_f1"], known_base=baselines["validation_known_source"],
-        trial_mf1=tr_res["macro_f1"], trial_base=baselines["trial"],
-        trial_ev_ok=tr_res["events"]["correct"], trial_ev_trig=tr_res["events"]["triggered"],
-        trial_ev_tot=tr_res["events"]["total"], trial_untrig=tr_res["events"]["total"] - tr_res["events"]["triggered"],
-        trial_trig_mf1=tr_res["triggered"]["macro_f1"], trial_trig_ll=tr_res["triggered"]["log_loss"],
-        plc2_win=p2_w, plc2_ev=f"{p2_e['correct']}/{p2_e['triggered']} triggered, {p2_e['total']} total",
-        plc3_win=p3_w, plc3_ev=f"{p3_e['correct']}/{p3_e['triggered']} triggered, {p3_e['total']} total",
-        val_spoof_prec=val_res["per_class"]["sensor_spoofing"]["precision"],
-        val_norm_fp=val_res["normal_false_positives"]["total"],
-        trial_spoof_prec=tr_res["per_class"]["sensor_spoofing"]["precision"],
-        trial_norm_fp=tr_res["normal_false_positives"]["total"],
-        tel_only_trial=summary["ablation"]["Telemetry-only (raw sensors)"]["trial"]["macro_f1"],
-        mod_only_trial=summary["ablation"]["Modbus-only (+ raw setpoints)"]["trial"]["macro_f1"],
+        answer=answer, f1_apart=F1_APART, all_splits=all_splits, days=simulated_days(snapshots["trial"]),
+        by_class=by_class, lowest=lowest, lowest_f1=tr_res["per_class"][lowest], n_real=len(real), n_false=len(false),
+        named_m3=at_moments(named["m3"]), named_rules=at_moments(named["rules"]),
+        false_m3=at_moments(called["m3"]), false_rules=at_moments(called["rules"]),
+        normal_called="M3 {}, the rules {}, their second form {}.".format(*(
+            r["normal_false_positives"]["total"] for r in (tr_res, *(by_rule["trial"][form] for form in RULES)))),
+        spoofing_by_plc=spoofing_by_plc, trial_mf1=tr_res["macro_f1"],
+        tel_only_trial=ablation["Telemetry-only (raw sensors)"]["trial"]["macro_f1"],
+        mod_only_trial=ablation["Modbus-only (+ raw setpoints)"]["trial"]["macro_f1"],
+        published=PUBLISHED, sets_above=sets_above, off=RELIABILITY_OFF, groups_off=groups_off,
         mlflow_run=summary["mlflow_run_id"], experiment=summary["experiment"],
         sources=source_lines(snapshots),
         split_table=table(
-            ["Split", "Baseline mF1", "Macro F1", "Triggered mF1", "Triggered log-loss", "Triggered Brier",
-             "Events (1st alert)", "Normal FP"], split_rows),
+            ["Split", "Majority class", "Macro F1 of M3", "Flagged: macro F1", "Flagged: log-loss", "Flagged: Brier",
+             "Named at first", "Normal windows called an attack"], split_rows),
+        rules_table=table(["Split", "", "Macro F1", *CLASSES, "Normal windows called an attack"], rule_rows),
+        hold=summary["recent_change_windows"],
         per_class_table=table(["Class", "Precision", "Recall", "F1", "Support"], per_class_rows),
         confusion_table=table(["", *CLASSES], [[c, *row] for c, row in zip(CLASSES, tr_res["confusion_matrix"])]),
         chart_block=f"\n\n![M3 confusion matrix on trial]({CHART})" if has_chart else "",
+        alarm_table=table(["", *(m.replace("_", " ").capitalize() for m in MOMENTS)], [
+            [f"{label}: {what} ({total})", *counts[who]]
+            for what, total, counts in (("attack alarms with the right class", len(real), named),
+                                        ("false alarms called an attack", len(false), called))
+            for who, label in (("m3", "M3"), ("rules", "Rules, second form"))]),
+        reliability_table=table(["Probability of an attack", "Windows", "Mean probability", "Real share of attacks"], [
+            [f"{g['from']:g} to {g['to']:g}", g["number"], share(g["mean_probability"]), share(g["share_of_attacks"])]
+            for g in summary["reliability"]]),
+        missed_table=table(
+            ["PLC", "All windows", f"{LATE} windows or more after the setpoint change, before it is put back"],
+            [[plc, *(f"{n['missed']} of {n['windows']}" for n in parts.values())]
+             for plc, parts in missed.items()]),
+        missed_note=" ".join(missed_note),
         importance_table=table(["Feature", "Mean macro F1 drop"], importance_rows),
-        ablation_table=table(
-            ["Feature set", "validation mF1 (trig mF1/ll)", "validation_known_source mF1 (trig mF1/ll)",
-             "trial mF1 (trig mF1/ll)"], ablation_rows),
-        resample_table=table(["Random state", "validation mF1", "trial mF1", "PLC-2 spoof (ev)", "PLC-3 spoof (ev)"],
-                             resample_rows),
+        ablation_table=table(["Feature set", *(f"`{split}`" for split in MEASURED)], ablation_rows),
+        n_days=len(summary["snapshots"]["train"]["seeds"]), n_states=len(summary["resamples"]),
+        resample_table=table(
+            ["Random state", "Macro F1 on `validation`", "Macro F1 on `trial`",
+             *(f"Spoofing at {plc} on `trial`: recall (attacks named)" for plc in ("PLC-2", "PLC-3"))], resample_rows),
         temperature=temp_str, n_features=len(FEATURES),
-        feature_list=", ".join(f"`{f}`" for f in FEATURES), m2_cap=M2_CAP,
+        feature_list=", ".join(f"`{f}`" for f in FEATURES), m2_cap=M2_CAP, needed=NEEDED,
         m3_med=latency["m3_only"]["median"], m3_max=latency["m3_only"]["max"],
         all_med=latency["m1_m2_m3"]["median"], all_max=latency["m1_m2_m3"]["max"],
     )
@@ -548,7 +666,6 @@ def train(snapshots_dir: Path = SNAPSHOTS, out: Path = OUT) -> dict:
     import mlflow
 
     snapshots = load_snapshots(snapshots_dir, SPLITS)
-    safe_bands = load_config(CONFIG).safe_bands
 
     with mlflow.start_run() as run:
         oof_m1, oof_m2, m2_scales = oof_signals(snapshots["train"], snapshots["sweep"])
@@ -561,13 +678,17 @@ def train(snapshots_dir: Path = SNAPSHOTS, out: Path = OUT) -> dict:
         m2_thrs = m2_train.find_thresholds(snapshots["validation"], val_m2, (m2_train.LIMIT,))[m2_train.LIMIT]
 
         train_trig = train_trigger_mask(snapshots["train"], oof_m1, oof_m2, m2_scales)
-        fitted = fit(snapshots["train"], oof_m2, m2_scales, safe_bands, FEATURES, trigger_flags=train_trig)
+        fitted = fit(snapshots["train"], oof_m2, m2_scales, FEATURES, trigger_flags=train_trig)
 
-        split_signals = {}
+        split_signals, by_rule = {}, {}
         for name in MEASURED:
             s1 = m1_score(m1_art, snapshots[name].table)
             s2 = m2_score(m2_art, snapshots[name].table)
             split_signals[name] = (s1, s2, trigger_mask(snapshots[name], s1, m1_thr, s2, m2_thrs))
+            m2_alarm = m2_flag(s2, m2_thrs)
+            recent = changed_recently(snapshots["train"], snapshots[name])
+            by_rule[name] = {"rules": rules(snapshots["train"], snapshots[name], m2_alarm),
+                             "rules_recent_change": rules(snapshots["train"], snapshots[name], m2_alarm & recent)}
 
         fitted["feature_importances"] = compute_importances(fitted, snapshots["validation"], split_signals["validation"][1])
 
@@ -582,30 +703,33 @@ def train(snapshots_dir: Path = SNAPSHOTS, out: Path = OUT) -> dict:
                 for name in MEASURED
             }
             baselines = {name: majority_class(snapshots["train"], snapshots[name])["macro_f1"] for name in MEASURED}
+            rule_results = {name: {form: evaluate_rules(snapshots[name], predicted, split_signals[name][2])
+                                   for form, predicted in by_rule[name].items()} for name in MEASURED}
+            trial, trial_trig = snapshots["trial"], split_signals["trial"][2]
+            trial_probs = predict_proba(artifact, trial.table, m2_scores=split_signals["trial"][1])
 
             ablation_results = {}
             for label, feats in ABLATIONS:
-                if label == "Fused + M2 (published)":
+                if label == PUBLISHED:
                     ablation_results[label] = results
                     continue
                 use_m2 = "m2_alarm_norm" in feats
                 ab_art = fit(snapshots["train"], oof_m2 if use_m2 else None, m2_scales if use_m2 else None,
-                             safe_bands, feats, trigger_flags=train_trig)
+                             feats, trigger_flags=train_trig)
                 ablation_results[label] = {
                     name: evaluate_split(ab_art, snapshots[name], split_signals[name][1] if use_m2 else None,
                                          split_signals[name][2])
                     for name in MEASURED
                 }
             ablation_results["Fused + M1 + M2"] = _ablation_with_m1(
-                snapshots["train"], oof_m1, oof_m2, m2_scales, safe_bands, train_trig, snapshots, split_signals,
+                snapshots["train"], oof_m1, oof_m2, m2_scales, train_trig, snapshots, split_signals,
             )
 
             resample_results = []
             # ponytail: reuses fixed oof_m2 residuals across resamples instead of refitting M2 25 times;
             # measures M3 training-day spread only, not M2 spread.
             for state in RESAMPLES:
-                r_art = fit(snapshots["train"], oof_m2, m2_scales, safe_bands, FEATURES,
-                            trigger_flags=train_trig, resample=state)
+                r_art = fit(snapshots["train"], oof_m2, m2_scales, FEATURES, trigger_flags=train_trig, resample=state)
                 resample_results.append({
                     "random_state": state,
                     **{name: evaluate_split(r_art, snapshots[name], split_signals[name][1], split_signals[name][2])
@@ -627,6 +751,12 @@ def train(snapshots_dir: Path = SNAPSHOTS, out: Path = OUT) -> dict:
                 "m2_scales": {s: m2_scales[s] for s in ALARM_SENSORS},
                 "majority_class_macro_f1": baselines,
                 "splits": results,
+                "rules": rule_results,
+                "recent_change_windows": longest_hold(snapshots["train"]),
+                "alarms": per_alarm(trial, trial_trig, trial_probs, by_rule["trial"]["rules_recent_change"]),
+                "reliability": reliability(1 - trial_probs[trial_trig, 0],
+                                           trial.column("label")[trial_trig] != NORMAL, RELIABILITY_BORDERS),
+                "missed_spoofing": missed_spoofing(trial, np.array(CLASSES)[trial_probs.argmax(axis=1)]),
                 "ablation": {
                     label: {
                         sp: {
@@ -687,10 +817,11 @@ def train(snapshots_dir: Path = SNAPSHOTS, out: Path = OUT) -> dict:
 
 
 def main(argv=None) -> None:
-    summary = run_training(argv, "python -m training.m3", __doc__.splitlines()[0], EXPERIMENT, train)
+    summary = run_training(argv, "python -m training.m3", __doc__.splitlines()[0], EXPERIMENT,
+                           lambda: train(SNAPSHOTS, OUT))
     for name in MEASURED:
-        r = summary["splits"][name]
-        print(f"{name}: macro F1 {r['macro_f1']:.3f} (triggered {r['triggered']['macro_f1']:.3f}, "
+        r, better = summary["splits"][name], max(form["macro_f1"] for form in summary["rules"][name].values())
+        print(f"{name}: macro F1 {r['macro_f1']:.3f}, rules {better:.3f} in their better form (triggered {r['triggered']['macro_f1']:.3f}, "
               f"log-loss {r['triggered']['log_loss']:.3f}, events {r['events']['correct']}/{r['events']['triggered']})")
     print(f"wrote {OUT / 'README.md'} and {OUT / 'summary.json'} (MLflow run {summary['mlflow_run_id']})")
 
