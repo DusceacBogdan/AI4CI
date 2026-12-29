@@ -81,22 +81,21 @@ def derived_features(
     table: pa.Table,
     m2_scores: Optional[np.ndarray],
     m2_scales: Optional[dict[str, float]],
-    operator_ranges: Optional[dict[str, tuple[int, int]]] = None,
+    operator_ranges: dict[str, tuple[int, int]],
     m2_cap: float = M2_CAP,
 ) -> dict[str, np.ndarray]:
     """PLC-agnostic features computed from window columns and caller-supplied M2 scores."""
     plc = _col(table, "plc_id")
     n = len(plc)
-    ranges = default_operator_ranges() if operator_ranges is None else operator_ranges
 
     sp_out = np.zeros(n, dtype=float)
-    for reg_name, (low, high) in ranges.items():
+    for reg_name, (low, high) in operator_ranges.items():
         value = _col(table, f"sp_{reg_name}").astype(float)  # NaN in the rows of the other PLCs
         sp_out = np.maximum(sp_out, ((value < low) | (value > high)).astype(float))
 
     out_of_reach = np.zeros(n, dtype=float)
     m2_norm = np.full(n, np.nan, dtype=float)
-    for sensor, (low, high) in reach(ranges).items():
+    for sensor, (low, high) in reach(operator_ranges).items():
         sensor_plc, name = SENSOR_COLUMNS[sensor]
         mask = plc == sensor_plc
         value = _col(table, f"{name}_mean").astype(float)[mask]
@@ -124,12 +123,12 @@ def matrix(
     operator_ranges: Optional[dict[str, tuple[int, int]]] = None,
     m2_cap: float = M2_CAP,
 ) -> np.ndarray:
-    """Float64 feature matrix matching features order. Raises ValueError if required M2 inputs are missing."""
+    """Float64 feature matrix matching features order. Raises ValueError if the ranges or required M2 inputs are missing."""
     feature_list = tuple(features)
     if "m2_alarm_norm" in feature_list and (m2_scores is None or not m2_scales):
         raise ValueError("m2_scores and m2_scales are required when 'm2_alarm_norm' is in features")
-    if {"sp_out_of_range", "sensor_out_of_reach"} & set(feature_list) and operator_ranges is None:
-        raise ValueError("operator_ranges is required for 'sp_out_of_range' and 'sensor_out_of_reach'")
+    if operator_ranges is None:
+        raise ValueError("operator_ranges is required, as frozen in the artifact")
 
     derived = derived_features(table, m2_scores, m2_scales, operator_ranges, m2_cap)
     columns = [derived[name] if name in derived else _col(table, name).astype(float) for name in feature_list]

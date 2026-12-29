@@ -237,9 +237,8 @@ def test_derived_features_exact_math_guards_and_frozen_ranges():
     # Missing required M2 / operator_ranges inputs must raise, not silently return zeros/NaNs
     with pytest.raises(ValueError, match="m2_scores"):
         m3_serving.matrix(snap.table, m3_serving.FEATURES, m2_scores=None, m2_scales=SCALES, operator_ranges=RANGES)
-    for name in ("sp_out_of_range", "sensor_out_of_reach"):
-        with pytest.raises(ValueError, match="operator_ranges"):
-            m3_serving.matrix(snap.table, (name,), operator_ranges=None)
+    with pytest.raises(ValueError, match="operator_ranges"):
+        m3_serving.matrix(snap.table, m3_serving.FEATURES, m2_scores=m2_s, m2_scales=SCALES, operator_ranges=None)
 
 
 def test_out_of_reach_is_0_for_what_operator_setpoints_lead_to():
