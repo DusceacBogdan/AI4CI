@@ -20,7 +20,7 @@ All project documents live in [`docs/`](docs/README.md).
 - [Baselines](docs/results/baselines/README.md): static rules, persistence and majority class on the validation runs
 - [M1](docs/results/m1/README.md): the network anomaly detector next to the static rules
 - [M2](docs/results/m2/README.md): the process twin, its detection of spoofing and its prediction errors
-- [M3](docs/results/m3/README.md): the multi-class attack classifier, stream ablation and unseen PLC-3 spoofing recall
+- [M3](docs/results/m3/README.md): the attack classifier next to simple rules, per window and per alarm
 
 ## Quick start
 
@@ -203,7 +203,9 @@ M2 predicts the sensors and pumps of the whole plant one window ahead, with one 
 - **Detection.** The residual of a sensor, averaged over the last 4 windows, shows a mismatch between commands and sensors. Chlorine at PLC-2 and pressure at PLC-3 raise an alarm. Each has its own threshold, chosen on the validation runs: the lowest one with at most *k* false alarms and at most 5% of the attack-free windows of its PLC flagged. *k* is the same for both sensors, and the largest for which both together give at most 1 false alarm per simulated day.
 - **Simulation.** Fed with its own predictions, M2 shows what a setpoint change or safe mode does over the next minutes.
 
-[`models/m1.py`](models/m1.py), [`models/m2.py`](models/m2.py) and [`models/m3.py`](models/m3.py) hold what serving needs, next to the shared `load()` in [`models`](models/__init__.py). [`training/m2.py`](training/m2.py) fits M2 and chooses its thresholds, [`evaluation/m2.py`](evaluation/m2.py) measures its prediction errors, and [`training/m3.py`](training/m3.py) fits M3 on 5-fold run-grouped OOF M2 residuals.
+M3 gives each window a probability for normal operation and for each of the four attack types. It is a gradient boosting classifier on inputs that mean the same at every PLC. One of them is the residual of M2. Another one is the time since a setpoint changed. So M3 needs the rows of the last 41 windows of all PLCs, or all rows since the start of the run. It is compared with simple rules that count commands, check the setpoints and use the alarm of M2.
+
+[`models/m1.py`](models/m1.py), [`models/m2.py`](models/m2.py) and [`models/m3.py`](models/m3.py) hold what serving needs, next to the shared `load()` in [`models`](models/__init__.py). [`training/m2.py`](training/m2.py) fits M2 and chooses its thresholds, [`evaluation/m2.py`](evaluation/m2.py) measures its prediction errors, and [`training/m3.py`](training/m3.py) fits M3. The M2 residuals of a training day come from an M2 that has not learned from this day. [`evaluation/m3.py`](evaluation/m3.py) holds the simple rules and measures the alarms.
 
 All three trainings log parameters, metrics and the model file to MLflow at `http://localhost:5001`, in the experiments `m1`, `m2` and `m3`. `MLFLOW_PORT` changes the port and `MLFLOW_TRACKING_URI` the whole address. A user and a password belong in `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD`, not in the address. The charts need matplotlib: `pip install -e ".[notebook]" -c constraints.txt`.
 
