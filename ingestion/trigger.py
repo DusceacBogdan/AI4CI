@@ -34,7 +34,8 @@ LOCK_ID = 20261230  # advisory lock of the trigger, any fixed number
 NEEDED = AVERAGED + 1  # windows in a request: a residual also needs the window before
 BATCH = 100  # new windows of a run in one read
 IDLE_S = 0.5
-TIMEOUT_S = 1  # for an answer of the model server
+# ponytail: for each read of an answer, not for the whole one. A server that sends single bytes could hold a window longer.
+TIMEOUT_S = 1
 QUIET = 11  # windows without an alert end an incident. evaluation/metrics.py groups alarms in the same way
 SCHEMA_COMMAND = ("docker compose exec timescaledb sh -c 'psql -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" "
                   "-f /docker-entrypoint-initdb.d/003_trigger.sql'")
@@ -151,12 +152,14 @@ class Database:
 
     def waiting(self) -> list[tuple[str, Optional[datetime]]]:
         """(run, start of its last checked window) of every run that has windows to check."""
-        # ponytail: one index lookup per stored run and call. Thousands of runs would need a list of finished ones.
+        # ponytail: a few index lookups per stored run and call. Thousands of runs would need a list of finished ones.
+        # The rows of a window arrive together, so one PLC stands for all. max() reads only the end of the index.
         return self.conn.execute(
             "SELECT r.run_id, c.last FROM (SELECT DISTINCT run_id FROM window_features) r, LATERAL"
-            " (SELECT max(window_start) AS last FROM trigger_windows t WHERE t.run_id = r.run_id) c"
-            " WHERE EXISTS (SELECT 1 FROM window_features w WHERE w.run_id = r.run_id AND w.computed_online"
-            "  AND w.window_start > coalesce(c.last, '-infinity')) ORDER BY r.run_id").fetchall()
+            " (SELECT max(window_start) AS last FROM trigger_windows t WHERE t.run_id = r.run_id) c, LATERAL"
+            " (SELECT max(window_start) AS newest FROM window_features w WHERE w.run_id = r.run_id AND w.plc_id = %s"
+            "  AND w.computed_online) n"
+            " WHERE n.newest > coalesce(c.last, '-infinity') ORDER BY r.run_id", (min(PLC_IDS),)).fetchall()
 
     def windows(self, run_id: str, last: Optional[datetime]) -> list[Window]:
         """The next windows of a run after last, and before them those that a request needs as well."""
@@ -222,21 +225,23 @@ class Trigger:
         self.stopping = False  # set it to stop after the current window
         self.times: list[float] = []  # ms per window, with the commit
         self.silent = 0  # windows without the models since the last answer
+        self.problem: Optional[str] = None  # why the models are silent
         self.total_silent = 0
 
     def run(self, drain: bool = False) -> None:
         """Check closed windows until stopping is set, or with drain until none is left."""
         while not self.stopping:
+            begin = time.perf_counter()
             waiting = self.database.waiting()
             for run_id, last in waiting:
-                self.check_run(run_id, last)
+                self.check_run(run_id, last, begin)
+                begin = time.perf_counter()
             if not waiting:
                 if drain:
                     return
                 time.sleep(IDLE_S)
 
-    def check_run(self, run_id: str, last: Optional[datetime]) -> None:
-        begin = time.perf_counter()
+    def check_run(self, run_id: str, last: Optional[datetime], begin: float) -> None:
         windows = self.database.windows(run_id, last)
         for i, window in enumerate(windows):
             if self.stopping:
@@ -255,11 +260,11 @@ class Trigger:
         findings = check(windows[-1], answer, self.models.settings.thresholds)
         lines = self.database.store(run_id, windows[-1], findings, answer, problem, begin)
         self.times.append((time.perf_counter() - begin) * 1000)
-        if problem and not self.silent:
+        if problem and problem != self.problem:
             lines.insert(0, f"MODELS SILENT, only the static rules are checked: {problem}")
         elif answer and self.silent:
             lines.insert(0, f"the models answer again, {self.silent} windows were checked without them")
-        self.silent = self.silent + 1 if problem else 0
+        self.problem, self.silent = problem, self.silent + 1 if problem else 0
         self.total_silent += bool(problem)
         for line in lines:
             print(line, flush=True)

@@ -31,9 +31,9 @@ Trials on seeds 41 to 80 with the champions, thresholds always from other days t
 
 **Tied to the models.** The file also holds the versions and the model file thresholds that the server gives for these models. The version alone is not enough, because every MLflow counts its own versions. If an answer has other ones, the thresholds do not fit its scores. The trigger then treats the models as silent. The order for a new model: promote it, choose the thresholds, stop the trigger, `/reload`, start the trigger. The windows wait in the database, so nothing is lost.
 
-**Silent models.** If the server is down, slower than 1 s, refuses the rows, or serves other models, the rules go on alone. This is one case with one treatment, and it is visible in three places:
+**Silent models.** If the server is down, sends nothing for 1 s, refuses the rows, or serves other models, the rules go on alone. This is one case with one treatment, and it is visible in three places:
 
-- The trigger prints one line when the models fall silent, with the reason, and one when they answer again, with the number of windows.
+- The trigger prints one line when the models fall silent or the reason changes, and one when they answer again, with the number of windows.
 - Every checked window has a row in the new table `trigger_windows`. `problem` holds the reason. `unknown` lists the inputs without an answer, such as `PLC-2 m2`. It is also filled where a residual is `null`: in the first 4 windows of a run and after lost readings.
 - An incident does not end because of silence, see below.
 
@@ -43,7 +43,7 @@ Windows without models are not scored again later. An attack that only M1 can se
 
 - It starts with the first alert of a PLC that has no open incident.
 - It continues with every alert until it ends.
-- It ends after 11 windows (5.5 minutes) without an alert. This is the same grouping as an alarm in [metrics.py](../../evaluation/metrics.py), so incidents and measured alarms are the same thing. A window counts only if every input that fired in this incident had an answer. So a silent M2 cannot end a spoofing incident.
+- It ends after 11 windows (5.5 minutes) without an alert. This is the same grouping as an alarm in [metrics.py](../../evaluation/metrics.py), so incidents and measured alarms are the same thing while the inputs have answers. A window counts only if every input that fired in this incident had an answer. So a silent M2 cannot end a spoofing incident, and such an incident can hold two measured alarms.
 - `opened_at` is the start of the first window with an alert, `closed_at` the end of the last one. `inputs` collects all inputs that fired so far.
 
 **Restart.** The alerts, the changed incidents and the row in `trigger_windows` of one window are one transaction. The last row of a run in `trigger_windows` is where the next start goes on. So a stop at any moment neither loses nor repeats an alert. A unique index on run, PLC and window guards this as well.
@@ -73,13 +73,13 @@ Windows without models are not scored again later. An attack that only M1 can se
 ## Acceptance checks
 
 1. **Online equals offline.** For stored runs, the alerts (window, PLC, inputs, both scores within 1e-9) and the incidents (start, end, number of alerts) equal those computed from the raw events with `static_rules`, `m1.score`, `m2.score` and `group_alarms`. Holds for one run of each attack type and one attack-free run through the live path, with the intake pump on and off, with lost events and in the first windows of a run. Catches `>` in place of `>=`, a residual at the wrong PLC, and 4 windows in place of 5.
-2. **Safe mode.** The same equality on rows of a run with safe mode switched on and off, stored with the flags set. Catches a request that drops the flags or takes them as 0.
+2. **Safe mode.** The same equality on rows of a run with safe mode switched on and off, stored with the flags set. The rows in the request equal the stored ones, flags included: a model that ignores a flag would hide a loss. Catches a request that drops the flags or takes them as 0.
 3. **The limit.** With `configs/trigger.yaml`, all inputs together give at most 3 false alarms per day on `validation`. A search from the outside finds that the next lower M1 score exceeds the limit. `trial` is reported and nothing is chosen on it. Catches thresholds chosen for each model alone.
 4. **Restart.** Stops before the commit, after it, and with `kill -9` at random moments, during an incident and between two, leave the same alerts and incidents as a run without a stop. Two trigger processes at once: the second one ends with one line. Catches a progress mark outside the transaction.
-5. **Silent models.** With the server stopped, hanging, answering 422, 500 or nonsense, or serving another version or other thresholds: rule alerts are the same as with models, no alert has a score, every window has a `problem`, and the output says so once. After the server is back, the next window has scores again. Holds during an open incident: one that `m2` raised stays open, one that a rule raised ends after 11 windows. Catches a missing answer that counts as "no alarm".
+5. **Silent models.** With the server stopped, hanging, answering 422, 500 or nonsense, or serving another version or other thresholds: rule alerts are the same as with models, no alert has a score, every window has a `problem`, and the output says so once per reason. After the server is back, the next window has scores again. Holds during an open incident: one that `m2` raised stays open, one that a rule raised ends after 11 windows. Catches a missing answer that counts as "no alarm".
 6. **Unknown residuals.** A `null` residual gives no alert, an entry in `unknown`, and no quiet window for an incident with `m2`. Holds at the start of a run and after lost readings, with the pump on and off. Catches `null` read as 0.
 7. **Incidents.** Alerts with 10 windows between them share an incident, with 11 they do not. Two PLCs and two runs never share one. An alert after the end opens a new one. Catches an error by one window, and a state that is not kept per run.
 8. **No labels, no secrets.** The trigger works as `app_role`, reads no label, and importing it loads no code of `etl`, `evaluation`, `training` or `simulator`. A fake password in `--models` or in the database settings appears in no output and in no row, on success and on failure. Catches an exception text that quotes the address.
-9. **Time.** From reading a window to the end of its transaction, the longest time is under 100 ms over at least 500 windows of the live runs. Catches a query that reads the whole table for every window.
+9. **Time.** From the question for new windows to the end of the transaction, the longest time is under 100 ms over at least 500 windows of the live runs. `latency_ms` ends just before the commit, the summary line of the trigger includes it. With 100 stored days in the database, the queries take a few ms. Catches a query that reads the whole table for every window.
 10. **Comparison.** The results show recall, precision, time to detect and false alarms per day for the static rules alone, with M1, with M2 and with both, per attack type, on both validation splits and `trial`.
 11. **From a fresh checkout.** The commands in `README.md`, in order, end with visible alerts. The SQL file works on a new volume and on an existing one, twice in a row. An old database gives one line that names the command.

@@ -300,7 +300,7 @@ docker compose exec timescaledb sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB
 
 - **Tables.** `alerts` has one row per window and PLC with the inputs that fired and both scores. `incidents` has the start, the end and all inputs of an incident. `trigger_windows` has one row per checked window.
 - **An incident ends** 11 windows (5.5 minutes) after its last alert. `opened_at` and `closed_at` are the start of the first and the end of the last window with an alert.
-- **Silent models.** If the model server does not answer or has other models, the rules go on alone. The trigger prints `MODELS SILENT` with the reason, and `trigger_windows.problem` holds it for every such window. `unknown` lists the inputs without an answer. An empty list of alerts means a quiet plant only if `problem` is null.
+- **Silent models.** If the model server does not answer or has other models, the rules go on alone. The trigger prints `MODELS SILENT` with the reason, again when the reason changes, and `trigger_windows.problem` holds it for every such window. `unknown` lists the inputs without an answer. An empty list of alerts means a quiet plant only if `unknown` is empty as well.
 - **Restart.** The trigger can be stopped or killed at any moment. The next start goes on after the last checked window. Only one process can run per database.
 - **New models.** `configs/trigger.yaml` counts for one pair of models. After a promotion, run `python -m evaluation.trigger choose`, stop the trigger, call `/reload` on the model server and start the trigger again. The windows wait in the database meanwhile.
 - **No events, no alerts.** If both streams stop, no window closes, and the trigger cannot see it.

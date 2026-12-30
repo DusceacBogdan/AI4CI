@@ -182,6 +182,14 @@ def test_a_password_in_the_address_is_never_shown(url):
     assert SECRET not in str(error.value) and "no answer from the model server" in str(error.value)
 
 
+def test_the_request_holds_the_features_as_they_are_stored(fake):
+    """Also the flags of safe mode and maintenance, which a model may ignore."""
+    fake.reply = good
+    windows = [quiet_window(i, PLC_2={"safe_mode": 1, "safe_mode_any": 1, "in_maintenance": 1}) for i in range(2)]
+    Models(fake.url, SETTINGS).ask(windows, True)
+    assert [row["features"] for row in fake.requests[0]["rows"]] == [f for w in windows for f in w.rows.values()]
+
+
 def test_rows_with_other_features_are_not_sent(fake):
     fake.reply = good
     with pytest.raises(ValueError, match="other features"):
@@ -192,25 +200,30 @@ def test_rows_with_other_features_are_not_sent(fake):
 # Check 3: the common limit
 
 def test_m1_gets_the_lowest_threshold_within_the_common_limit(splits, small):  # noqa: F811
+    # M2 with lower thresholds, so that it uses up a part of the limit
+    small = {**small, "m2": {**small["m2"], "thresholds": {CHLORINE: 0.005, PRESSURE: 0.01}}}
     snapshot, models = splits["validation"], Champions(VERSIONS, small)
     scores = offline.score(models, snapshot.table)
+    assert np.isnan(scores.m2[snapshot.column("plc_id") == "PLC-1"]).all()  # not known is not 0
     limit = 4 / simulated_days(snapshot)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(offline, "LIMIT", limit)
         common, own = offline.choose(models, snapshot, scores)
-    assert own == THRESHOLDS and common.m2 == own.m2
+    assert own.m1 == 0.6 and common.m2 == own.m2 == small["m2"]["thresholds"]
 
-    def false_alarms(threshold: float) -> int:
+    def false_alarms(threshold) -> int:
         flags = offline.fired(snapshot, scores, Thresholds(m1=threshold, m2=own.m2))
         return count_alarms(*alarm_columns(snapshot), np.any(list(flags.values()), axis=0))[1]
 
-    alone = [t for t in np.unique(scores.m1) if count_alarms(*alarm_columns(snapshot), scores.m1 >= t)[1] <= 4]
+    assert 0 < false_alarms(None) < 4  # those of M2 and the rules
     assert false_alarms(common.m1) <= 4 < false_alarms(scores.m1[scores.m1 < common.m1].max())
-    assert common.m1 > min(alone)  # M2 and the rules use up a part of the limit
 
 
 def test_the_thresholds_in_the_repository_can_be_read_and_errors_are_one_line(tmp_path, capsys):
     settings = load_settings(REPO / CONFIG)
+    summary = json.loads((REPO / offline.OUT / "summary.json").read_text())
+    assert settings.model_dump() == {"thresholds": summary["thresholds"], "chosen_for": summary["model_versions"],
+                                     "model_thresholds": summary["model_thresholds"]}  # the file is not edited by hand
     assert settings.thresholds.m2.keys() == set(m2.ALARM_SENSORS) and settings.chosen_for.keys() == {"m1", "m2"}
     raw = yaml.safe_load((REPO / CONFIG).read_text())
     sensor = {**raw, "thresholds": {**raw["thresholds"], "m2": {"PLC-9 taste": 1.0}}}
@@ -575,11 +588,22 @@ def test_no_password_in_the_output_or_in_a_row(plant, config, monkeypatch, capfd
     assert SECRET not in output
 
 
+def test_a_new_reason_for_silence_is_printed(plant, fake, config, capsys):
+    admin, run_id = plant
+    replies = [lambda r: (500, b"")] * 2 + [lambda r: good(r, model_versions={"m1": 2, "m2": 1})] * 2
+    fake.reply = lambda request: replies[len(fake.requests) - 1](request)
+    close_windows(admin, run_id, [quiet_window(i) for i in range(4)])
+    main(["--models", fake.url, "--config", config, "--drain"])
+    output = capsys.readouterr().out
+    assert output.count("MODELS SILENT") == 2 and "status 500" in output and "belong to other models" in output
+
+
 def test_a_lost_connection_ends_the_trigger_with_one_line(plant, fake, config, capsys):
     admin, run_id = plant
 
     def cut(request):
-        admin.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'app_role'")
+        admin.execute("SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND objid = %s",
+                      (online.LOCK_ID,))  # only the trigger, not other clients with this role
         return good(request)
 
     fake.reply = cut

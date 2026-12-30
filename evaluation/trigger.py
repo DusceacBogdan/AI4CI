@@ -20,7 +20,7 @@ import pyarrow as pa
 import yaml
 
 from common.reference import load_reference
-from etl.snapshots import NORMAL, Snapshot, attack_free, git_state, make_table
+from etl.snapshots import Snapshot, attack_free, git_state, make_table
 from etl.splits import CONFIG as PLANT
 from etl.stored_runs import compare, read_run
 from evaluation.baselines import (
@@ -110,7 +110,7 @@ On `trial`, on which nothing was chosen, the trigger detects **{trigger[detected
 - **What the models add.** M2 adds spoofing: on `trial`, {spoofing[detected]} of {spoofing[attacks]}, and the rules find {rules_spoofing}. M1 adds scans and floods from a known address: on `validation_known_source`, the trigger finds {known_network} of {known_attacks} of these, and the rules {known_rules}.
 - **What they cost.** All false alarms come from the models. On `trial`, {precision:.0%} of the alarms of the trigger belong to an attack, and {rules_precision:.0%} of those of the rules.
 - **The limit holds on `validation` only.** Five days fix the rate roughly. On `trial` it is {trigger[false_alarms_per_day]:.1f} per day{above}.
-- **Repeated floods.** M1 flags a flood from a known address mainly when a pair of source and register is new. In trials (seeds 41 to 60), a second flood from the HMI at PLC-2 or PLC-3 was found in 0 to 9 of 20 runs. The candidate rule "more than {most_writes:g} writes in a window" found all of them. {most_writes:g} is the most in any attack-free window of `train`. The splits below hold no second flood, so the tables do not show this.
+- **What the tables do not show.** The splits hold no second flood from the same known address. M1 can miss it, see the trials in the [brief](../../briefs/online-trigger.md). The candidate in the last row is a rule against it: more than {most_writes:g} writes in a window, the most in any attack-free window of `train`. The trigger does not use it.
 
 Written by `python -m evaluation.trigger choose` at commit `{commit}`{dirty}. All numbers are in [summary.json](summary.json). Champions: {versions}. The comparison with the live path is in [live](live/README.md).
 
@@ -250,7 +250,7 @@ The offline side starts from the stored raw events: it computes the features of 
 
 {per_run}
 
-An incident is false if none of its alerts lies in an attack. "Without models" counts the windows for which the model server gave no answer. The runs hold {pump_on} windows with the intake pump on and {pump_off} with the pump off.
+An incident is false if none of its alerts lies in an attack. "Without models" counts the windows for which the model server gave no answer. Offline, the models always answer and an unknown residual counts as quiet, so silence online shows up here as a difference. The runs hold {pump_on} windows with the intake pump on and {pump_off} with the pump off.
 
 ## Attacks
 
@@ -262,9 +262,11 @@ The time runs from the start of the attack to the end of the first window with a
 
 {detection}
 
+These runs are short, so their false alarms per day say little. The [rates on whole days](../README.md) count.
+
 ## Time per window
 
-From reading a window to the last statement before the commit, over {windows} windows: median **{median:.1f} ms**, 99% below {p99:.1f} ms, longest **{longest:.1f} ms**. The plan allows {target} ms.
+From the question for new windows to the last statement before the commit, over {windows} windows: median **{median:.1f} ms**, 99% below {p99:.1f} ms, longest **{longest:.1f} ms**. The plan allows {target} ms.
 """
 
 
@@ -274,6 +276,8 @@ def runs_command(models: Champions, run_ids: list[str]) -> None:
     problems, latencies, summary_runs = [], [], []
     for run_id in run_ids:
         stored, online = read_run(run_id), read_online(run_id)
+        if not online.windows:
+            raise ValueError(f"the trigger has not checked run {run_id}")
         features = build_rows(reference, stored.events)
         end = features[-1].start + WINDOW
         attacks = [a for a in stored.attacks if a.start_ts < end and a.end_ts >= features[0].start]
