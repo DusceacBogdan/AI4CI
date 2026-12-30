@@ -278,11 +278,11 @@ set -a; source .env; set +a; python -m simulator --scenario configs/scenarios/at
 The third terminal shows a line when an incident starts, when another input joins it, and when it ends:
 
 ```
-2026-12-01 09:26:00 demo-1 PLC-2 INCIDENT 6 opened by m2 (m1 0.4101, m2 0.0154)
-2026-12-01 09:45:30 demo-1 PLC-2 incident 6 closed, last alert 09:40:00
+2026-12-01 13:48:30 demo-1 PLC-2 INCIDENT 3 opened by m2 (m1 0.4101, m2 0.0150)
+2026-12-01 14:08:30 demo-1 PLC-2 incident 3 closed, last alert 14:03:00
 ```
 
-The time is the start of the window in simulated time. A second run needs another `--run-id`. The last windows of a run stay open until you stop ingestion with Ctrl-C and close them with `python -m ingestion --redis redis://localhost:6379/0 --drain`. `python -m ingestion.trigger --drain` checks everything that is closed, and exits.
+The time is the start of the window in simulated time. With the published models, this day gives seven incidents: one for each attack, and three false ones by M1. A second run needs another `--run-id`. The last windows of a run stay open until you stop ingestion with Ctrl-C and close them with `python -m ingestion --redis redis://localhost:6379/0 --drain`. `python -m ingestion.trigger --drain` checks everything that is closed, and exits.
 
 ```bash
 python -m evaluation.trigger runs demo-1      # compares the stored alerts with an offline calculation, shows the attacks
