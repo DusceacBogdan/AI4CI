@@ -310,9 +310,9 @@ def runs_command(models: Champions, run_ids: list[str]) -> None:
                              "online_vs_offline_features": compare(stored.online, features)})
         tables.append(snapshot.table)
         all_attacks += attacks
-    both, order = Snapshot(pa.concat_tables(tables), all_attacks, {}), None
-    order = np.argsort(both.column("run_id"), kind="stable")  # the metrics need the rows sorted by run
-    both = Snapshot(both.table.take(order), all_attacks, {})
+    together = pa.concat_tables(tables)
+    order = np.argsort(together["run_id"].to_numpy(), kind="stable")  # the metrics need the rows sorted by run
+    both = Snapshot(together.take(order), all_attacks, {})
     results = {"Trigger, as stored": detection_metrics(both, np.concatenate(online_flags)[order]),
                "Static rules alone": detection_metrics(both, np.concatenate(rule_flags)[order])}
     latency = {"median": float(np.median(latencies)), "p99": float(np.quantile(latencies, 0.99)), "max": max(latencies)}

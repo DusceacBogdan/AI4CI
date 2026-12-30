@@ -22,6 +22,7 @@ All project documents live in [`docs/`](docs/README.md).
 - [M2](docs/results/m2/README.md): the process twin, its detection of spoofing and its prediction errors
 - [M3](docs/results/m3/README.md): the attack classifier next to simple rules, per window and per alarm
 - [Model server](docs/results/model-server/README.md): its answers next to direct calls, and the time of a request
+- [Online trigger](docs/results/trigger/README.md): recall and false alarms next to the static rules alone, and [the live path](docs/results/trigger/live/README.md) next to the offline calculation
 
 ## Quick start
 
@@ -243,13 +244,74 @@ Set `from_run_start` to `true` if the run has fewer windows than needed, and sen
 
 After a new M2 is promoted, train M3 again, because M3 learns from the residuals of M2. MLflow has no login here, and the server runs code from the model files. So do not open the port of MLflow to the network.
 
+### Live alerts
+
+The trigger checks every closed window with two static rules, M1 and M2. A window of a PLC in which at least one of them fires is an alert. Alerts of a PLC that lie close together are one incident. The [brief](docs/briefs/online-trigger.md) has the details.
+
+**Once**, after the quick start. The trainings take about 10 minutes together. Skip what you have done already.
+
+```bash
+set -a; source .env; set +a
+python -m etl split train validation validation_known_source sweep sweep_validation trial
+python -m training.m1 && python -m training.m2 && python -m training.m3
+python -m training.registry register
+python -m training.registry promote m1 m2 m3 --reason "first models of this MLflow"
+python -m evaluation.trigger choose      # the thresholds for these models, writes configs/trigger.yaml
+```
+
+If your database is older than the trigger, add its tables. A new one has them. The data stays:
+
+```bash
+docker compose exec timescaledb sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/003_trigger.sql'
+```
+
+**Then**, each one in its own terminal, with the virtual environment active and in this order:
+
+```bash
+python -m models                                                                    # 1. model server
+set -a; source .env; set +a; python -m ingestion --redis redis://localhost:6379/0   # 2. ingestion
+set -a; source .env; set +a; python -m ingestion.trigger                            # 3. trigger, prints the incidents
+set -a; source .env; set +a; python -m simulator --scenario configs/scenarios/attacks.yaml --seed 41 \
+    --redis redis://localhost:6379/0 --speed 600 --registry --run-id demo-1         # 4. a day with four attacks, 2.4 minutes
+```
+
+The third terminal shows a line when an incident starts, when another input joins it, and when it ends:
+
+```
+2026-12-01 09:26:00 demo-1 PLC-2 INCIDENT 6 opened by m2 (m1 0.4101, m2 0.0154)
+2026-12-01 09:45:30 demo-1 PLC-2 incident 6 closed, last alert 09:40:00
+```
+
+The time is the start of the window in simulated time. A second run needs another `--run-id`. The last windows of a run stay open until you stop ingestion with Ctrl-C and close them with `python -m ingestion --redis redis://localhost:6379/0 --drain`. `python -m ingestion.trigger --drain` checks everything that is closed, and exits.
+
+```bash
+python -m evaluation.trigger runs demo-1      # compares the stored alerts with an offline calculation, shows the attacks
+docker compose exec timescaledb sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT * FROM incidents ORDER BY incident_id"'
+```
+
+`evaluation.trigger runs` replaces the published page in `docs/results/trigger/live/`. The scenarios `configs/scenarios/only_*.yaml` hold one attack each, in 3 hours.
+
+| Input | Fires when |
+| --- | --- |
+| `unknown_source` | A command came from an address outside the asset inventory |
+| `setpoint_range` | A setpoint in force is outside the range operators use |
+| `m1` | The traffic is unusual: the M1 score is at its threshold or above |
+| `m2` | Chlorine (PLC-2) or pressure (PLC-3) does not fit the commands, averaged over 4 windows |
+
+- **Tables.** `alerts` has one row per window and PLC with the inputs that fired and both scores. `incidents` has the start, the end and all inputs of an incident. `trigger_windows` has one row per checked window.
+- **An incident ends** 11 windows (5.5 minutes) after its last alert. `opened_at` and `closed_at` are the start of the first and the end of the last window with an alert.
+- **Silent models.** If the model server does not answer or has other models, the rules go on alone. The trigger prints `MODELS SILENT` with the reason, and `trigger_windows.problem` holds it for every such window. `unknown` lists the inputs without an answer. An empty list of alerts means a quiet plant only if `problem` is null.
+- **Restart.** The trigger can be stopped or killed at any moment. The next start goes on after the last checked window. Only one process can run per database.
+- **New models.** `configs/trigger.yaml` counts for one pair of models. After a promotion, run `python -m evaluation.trigger choose`, stop the trigger, call `/reload` on the model server and start the trigger again. The windows wait in the database meanwhile.
+- **No events, no alerts.** If both streams stop, no window closes, and the trigger cannot see it.
+
 ## Repository layout
 
 | Folder | Contents |
 | --- | --- |
 | `common/` | Event schemas, PLC registers and reference data shared by all components |
 | `simulator/` | Plant physics, normal traffic, attacks, control API |
-| `ingestion/` | Validator, deduplication, quarantine, window builder |
+| `ingestion/` | Validator, deduplication, quarantine, window builder, online trigger |
 | `features/` | Feature code shared by online and offline processing |
 | `models/`, `training/` | Model server and training scripts |
 | `etl/` | Offline ETL: snapshots of simulated and stored runs, sweep runs, event replay |
@@ -257,5 +319,5 @@ After a new M2 is promoted, train M3 again, because M3 learns from the residuals
 | `ui/` | Backend API and operator UI |
 | `evaluation/` | Scenario suite, metrics, baselines and prediction errors |
 | `db/init/` | Database schema and roles |
-| `configs/` | Simulator, scenarios and data splits |
+| `configs/` | Simulator, scenarios, data splits and thresholds of the trigger |
 | `tests/` | Unit tests, and integration tests that are skipped when the Docker services are not running |
