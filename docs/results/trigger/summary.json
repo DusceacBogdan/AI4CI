@@ -19,8 +19,8 @@
   },
   "limit": 3,
   "false_alarms_per_day_at_the_next_lower_m1_score": 3.8,
-  "most_writes": 2.0,
-  "git_commit": "4c09d0f556be3ccb7319c472ff902db9a7adaaf6",
+  "most_writes": 2,
+  "git_commit": "a70209a372452a61b2c3dd9128272467043c6cf4",
   "git_dirty": false,
   "snapshots": {
     "train": {
@@ -326,38 +326,6 @@
             "median_time_to_detect_s": 72.562
           }
         }
-      },
-      "Candidate: trigger and a rule on the number of writes": {
-        "attacks": 20,
-        "detected": 20,
-        "event_recall": 1.0,
-        "alarms": 35,
-        "false_alarms": 15,
-        "alarm_precision": 0.5714285714285714,
-        "false_alarms_per_day": 3.0,
-        "flagged_share_of_attack_free_rows": 0.010236904510342561,
-        "per_type": {
-          "command_flood": {
-            "attacks": 5,
-            "detected": 5,
-            "median_time_to_detect_s": 18.672
-          },
-          "malicious_setpoint": {
-            "attacks": 5,
-            "detected": 5,
-            "median_time_to_detect_s": 25.981
-          },
-          "reconnaissance": {
-            "attacks": 5,
-            "detected": 5,
-            "median_time_to_detect_s": 13.26
-          },
-          "sensor_spoofing": {
-            "attacks": 5,
-            "detected": 5,
-            "median_time_to_detect_s": 72.562
-          }
-        }
       }
     },
     "validation_known_source": {
@@ -395,9 +363,9 @@
       },
       "Static rules alone": {
         "attacks": 20,
-        "detected": 4,
-        "event_recall": 0.2,
-        "alarms": 4,
+        "detected": 9,
+        "event_recall": 0.45,
+        "alarms": 9,
         "false_alarms": 0,
         "alarm_precision": 1.0,
         "false_alarms_per_day": 0.0,
@@ -405,8 +373,8 @@
         "per_type": {
           "command_flood": {
             "attacks": 5,
-            "detected": 0,
-            "median_time_to_detect_s": null
+            "detected": 5,
+            "median_time_to_detect_s": 18.672
           },
           "malicious_setpoint": {
             "attacks": 5,
@@ -459,18 +427,18 @@
       },
       "Static rules and M2": {
         "attacks": 20,
-        "detected": 10,
-        "event_recall": 0.5,
-        "alarms": 12,
+        "detected": 15,
+        "event_recall": 0.75,
+        "alarms": 17,
         "false_alarms": 2,
-        "alarm_precision": 0.8333333333333334,
+        "alarm_precision": 0.8823529411764706,
         "false_alarms_per_day": 0.4,
         "flagged_share_of_attack_free_rows": 0.00990819656734991,
         "per_type": {
           "command_flood": {
             "attacks": 5,
-            "detected": 0,
-            "median_time_to_detect_s": null
+            "detected": 5,
+            "median_time_to_detect_s": 18.672
           },
           "malicious_setpoint": {
             "attacks": 5,
@@ -550,38 +518,6 @@
             "attacks": 5,
             "detected": 5,
             "median_time_to_detect_s": 66.187
-          }
-        }
-      },
-      "Candidate: trigger and a rule on the number of writes": {
-        "attacks": 20,
-        "detected": 20,
-        "event_recall": 1.0,
-        "alarms": 36,
-        "false_alarms": 16,
-        "alarm_precision": 0.5555555555555556,
-        "false_alarms_per_day": 3.2,
-        "flagged_share_of_attack_free_rows": 0.01026038364912775,
-        "per_type": {
-          "command_flood": {
-            "attacks": 5,
-            "detected": 5,
-            "median_time_to_detect_s": 18.672
-          },
-          "malicious_setpoint": {
-            "attacks": 5,
-            "detected": 5,
-            "median_time_to_detect_s": 25.981
-          },
-          "reconnaissance": {
-            "attacks": 5,
-            "detected": 5,
-            "median_time_to_detect_s": 13.26
-          },
-          "sensor_spoofing": {
-            "attacks": 5,
-            "detected": 5,
-            "median_time_to_detect_s": 42.562
           }
         }
       }
@@ -771,38 +707,6 @@
             "attacks": 19,
             "detected": 0,
             "median_time_to_detect_s": null
-          },
-          "sensor_spoofing": {
-            "attacks": 38,
-            "detected": 36,
-            "median_time_to_detect_s": 51.025999999999996
-          }
-        }
-      },
-      "Candidate: trigger and a rule on the number of writes": {
-        "attacks": 95,
-        "detected": 93,
-        "event_recall": 0.9789473684210527,
-        "alarms": 162,
-        "false_alarms": 69,
-        "alarm_precision": 0.5740740740740741,
-        "false_alarms_per_day": 3.6315789473684212,
-        "flagged_share_of_attack_free_rows": 0.006816416565694225,
-        "per_type": {
-          "command_flood": {
-            "attacks": 19,
-            "detected": 19,
-            "median_time_to_detect_s": 19.184
-          },
-          "malicious_setpoint": {
-            "attacks": 19,
-            "detected": 19,
-            "median_time_to_detect_s": 21.575
-          },
-          "reconnaissance": {
-            "attacks": 19,
-            "detected": 19,
-            "median_time_to_detect_s": 16.133
           },
           "sensor_spoofing": {
             "attacks": 38,
