@@ -246,7 +246,7 @@ After a new M2 is promoted, train M3 again, because M3 learns from the residuals
 
 ### Live alerts
 
-The trigger checks every closed window with three static rules, M1 and M2. A window of a PLC in which at least one of them fires is an alert. Alerts of a PLC that lie close together are one incident. The [brief](docs/briefs/online-trigger.md) has the details.
+The trigger checks every closed window with three static rules, M1 and M2. A window of a PLC in which at least one of them fires is an alert. Alerts of a PLC that lie close together are one incident. The [brief](docs/briefs/online-trigger.md) has the details. The [demo](docs/demo/live-detection/README.md) shows it as a recording.
 
 **Once**, after the quick start. The trainings take about 10 minutes together. Skip what you have done already.
 
