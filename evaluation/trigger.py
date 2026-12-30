@@ -30,7 +30,9 @@ from evaluation.baselines import (
 from evaluation.metrics import alarm_columns, count_alarms, detection_metrics, group_alarms, simulated_days
 from features.windows import WINDOW, build_rows
 from ingestion.storage import connect
-from ingestion.trigger import CONFIG, M1, M2, SETPOINT_RANGE, UNKNOWN_SOURCE, Thresholds, load_settings
+from ingestion.trigger import (
+    CONFIG, M1, M2, MOST_WRITES, SETPOINT_RANGE, UNKNOWN_SOURCE, WRITE_COUNT, Thresholds, load_settings,
+)
 from models import m1, m2
 from models.registry import Champions, champions, mlflow_session
 
@@ -39,7 +41,7 @@ CHOSEN_ON, MEASURED = "validation", ("validation", "validation_known_source", "t
 OUT = Path("docs/results/trigger")
 TOLERANCE = 1e-9
 TARGET_MS = 100
-RULES = (UNKNOWN_SOURCE, SETPOINT_RANGE)
+RULES = (UNKNOWN_SOURCE, SETPOINT_RANGE, WRITE_COUNT)
 
 
 class Scores(NamedTuple):
@@ -58,11 +60,16 @@ def score(models: Champions, rows: pa.Table) -> Scores:
     return Scores(m1.score(models.artifacts["m1"], rows), own)
 
 
+def write_counts(snapshot: Snapshot) -> np.ndarray:
+    return snapshot.column("writes_single") + snapshot.column("writes_multiple")
+
+
 def fired(snapshot: Snapshot, scores: Scores, thresholds: Thresholds) -> dict[str, np.ndarray]:
     """Input of the trigger -> one flag per row."""
     rules, plcs = static_rules(snapshot), snapshot.column("plc_id")
     limits = {m2.SENSOR_COLUMNS[sensor][0]: limit for sensor, limit in thresholds.m2.items() if limit is not None}
     return {UNKNOWN_SOURCE: rules[ANY_COMMAND], SETPOINT_RANGE: rules[SETPOINT],
+            WRITE_COUNT: write_counts(snapshot) > MOST_WRITES,
             M1: scores.m1 >= (inf if thresholds.m1 is None else thresholds.m1),
             M2: scores.m2 >= np.array([limits.get(plc, inf) for plc in plcs])}
 
@@ -90,14 +97,12 @@ def choose(models: Champions, snapshot: Snapshot, scores: Scores) -> tuple[Thres
     return Thresholds(m1=common, m2=own.m2), own
 
 
-def detectors(snapshot: Snapshot, flags: dict[str, np.ndarray], most_writes: float) -> dict[str, dict]:
-    """The metrics of the trigger, of its parts, and of the trigger with one more rule."""
-    writes = snapshot.column("writes_single") + snapshot.column("writes_multiple") > most_writes
+def detectors(snapshot: Snapshot, flags: dict[str, np.ndarray]) -> dict[str, dict]:
+    """The metrics of the trigger and of its parts."""
     return {name: detection_metrics(snapshot, value) for name, value in (
         ("Trigger", any_of(flags, *flags)), ("Static rules alone", any_of(flags, *RULES)),
         ("Static rules and M1", any_of(flags, *RULES, M1)), ("Static rules and M2", any_of(flags, *RULES, M2)),
-        ("M1 alone", flags[M1]), ("M2 alone", flags[M2]),
-        ("Candidate: trigger and a rule on the number of writes", any_of(flags, *flags) | writes))}
+        ("M1 alone", flags[M1]), ("M2 alone", flags[M2]))}
 
 
 SETTINGS = """# Written by python -m evaluation.trigger choose. Do not edit: the thresholds belong together and to these models.
@@ -107,10 +112,11 @@ README = """# Online trigger
 
 On `trial`, on which nothing was chosen, the trigger detects **{trigger[detected]} of {trigger[attacks]}** attacks at **{trigger[false_alarms_per_day]:.1f}** false alarms per simulated day. Its static rules alone detect {rules[detected]} at {rules[false_alarms_per_day]:.1f}. On `validation`, where the thresholds were chosen, it detects {chosen[detected]} of {chosen[attacks]} at {chosen[false_alarms_per_day]:.1f}. The limit there is {limit}.
 
-- **What the models add.** M2 adds spoofing: on `trial`, {spoofing[detected]} of {spoofing[attacks]}, and the rules find {rules_spoofing}. M1 adds scans and floods from a known address: on `validation_known_source`, the trigger finds {known_network} of {known_attacks} of these, and the rules {known_rules}.
+- **What the models add.** M2 adds spoofing: on `trial`, {spoofing[detected]} of {spoofing[attacks]}, and the rules find {rules_spoofing}. M1 adds scans from a known address: on `validation_known_source`, the trigger finds {scans[detected]} of {scans[attacks]}, and the rules {rules_scans}.
 - **What they cost.** All false alarms come from the models. On `trial`, {precision:.0%} of the alarms of the trigger belong to an attack, and {rules_precision:.0%} of those of the rules.
 - **The limit holds on `validation` only.** Five days fix the rate roughly. On `trial` it is {trigger[false_alarms_per_day]:.1f} per day{above}.
-- **What the tables do not show.** The splits hold no second flood from the same known address. M1 can miss it, see the trials in the [brief](../../briefs/online-trigger.md). The candidate in the last row is a rule against it: more than {most_writes:g} writes in a window, the most in any attack-free window of `train`. The trigger does not use it.
+- **Limits of the rule on writes.** It fires at more than {most_writes} writes to a PLC in a window, because {most_writes} is the most in any attack-free window of `train`. An attack with {most_writes} writes or fewer per window stays below it. The number fits this simulated plant only.
+- **What the tables do not show.** M1 can miss a second flood from the same known address, and the rule on writes is there for it. The splits hold no second flood, but the [live path](live/README.md) and the trials in the [brief](../../briefs/online-trigger.md) do.
 
 Written by `python -m evaluation.trigger choose` at commit `{commit}`{dirty}. All numbers are in [summary.json](summary.json). Champions: {versions}. The comparison with the live path is in [live](live/README.md).
 
@@ -126,7 +132,7 @@ M2 keeps the thresholds of its model file, which come from its own limit of 1 fa
 
 ## Next to the static rules
 
-Per attack type: attacks detected, and in brackets the median time from the start of the attack to the end of the first flagged window. Online, every detection comes 5 s later, because a window closes 5 s after its end. An alarm is what the trigger calls an incident. The [baselines](../baselines/README.md) explain the columns. The static rules here are the two of the trigger: a command from an unknown address, and a setpoint in force outside the operator range.
+Per attack type: attacks detected, and in brackets the median time from the start of the attack to the end of the first flagged window. Online, every detection comes 5 s later, because a window closes 5 s after its end. An alarm is what the trigger calls an incident. The [baselines](../baselines/README.md) explain the columns. The static rules here are the three of the trigger: a command from an unknown address, a setpoint in force outside the operator range, and more than {most_writes} writes in a window.
 
 {tables}
 """
@@ -135,11 +141,12 @@ Per attack type: attacks detected, and in brackets the median time from the star
 def choose_command(models: Champions) -> None:
     snapshots = load_snapshots(SNAPSHOTS, ("train", *MEASURED))
     train, chosen_on = snapshots["train"], snapshots[CHOSEN_ON]
+    if (most := write_counts(train)[attack_free(train)].max()) != MOST_WRITES:
+        raise ValueError(f"an attack-free window of train has up to {most:g} writes, but MOST_WRITES is {MOST_WRITES}")
     scores = {split: score(models, snapshots[split].table) for split in MEASURED}
     common, own = choose(models, chosen_on, scores[CHOSEN_ON])
-    most_writes = float((train.column("writes_single") + train.column("writes_multiple"))[attack_free(train)].max())
     flags = {split: fired(snapshots[split], scores[split], common) for split in MEASURED}
-    results = {split: detectors(snapshots[split], flags[split], most_writes) for split in MEASURED}
+    results = {split: detectors(snapshots[split], flags[split]) for split in MEASURED}
     lower = scores[CHOSEN_ON].m1[scores[CHOSEN_ON].m1 < (inf if common.m1 is None else common.m1)].max()
     next_rate = count_alarms(*alarm_columns(chosen_on), any_of(flags[CHOSEN_ON], *RULES, M2)
                              | (scores[CHOSEN_ON].m1 >= lower))[1] / simulated_days(chosen_on)
@@ -147,22 +154,17 @@ def choose_command(models: Champions) -> None:
     versions, state = {name: models.versions[name] for name in (M1, M2)}, git_state()
     summary = {
         "model_versions": versions, "thresholds": common.model_dump(), "model_thresholds": own.model_dump(),
-        "limit": LIMIT, "false_alarms_per_day_at_the_next_lower_m1_score": next_rate, "most_writes": most_writes,
+        "limit": LIMIT, "false_alarms_per_day_at_the_next_lower_m1_score": next_rate, "most_writes": MOST_WRITES,
         **state, "snapshots": sources(snapshots), "results": results}
     trial, known = results["trial"], results["validation_known_source"]
-    kinds = ("reconnaissance", "command_flood")
-
-    def found(result: dict) -> int:
-        return sum(result["per_type"][kind]["detected"] for kind in kinds)
-
     write_results(OUT, summary, README.format(
         trigger=trial["Trigger"], rules=trial["Static rules alone"], chosen=results[CHOSEN_ON]["Trigger"], limit=LIMIT,
         spoofing=trial["Trigger"]["per_type"]["sensor_spoofing"],
         rules_spoofing=trial["Static rules alone"]["per_type"]["sensor_spoofing"]["detected"],
-        known_network=found(known["Trigger"]), known_rules=found(known["Static rules alone"]),
-        known_attacks=sum(known["Trigger"]["per_type"][kind]["attacks"] for kind in kinds),
+        scans=known["Trigger"]["per_type"]["reconnaissance"],
+        rules_scans=known["Static rules alone"]["per_type"]["reconnaissance"]["detected"],
         precision=trial["Trigger"]["alarm_precision"], rules_precision=trial["Static rules alone"]["alarm_precision"],
-        above=", above it" if trial["Trigger"]["false_alarms_per_day"] > LIMIT else "", most_writes=most_writes,
+        above=", above it" if trial["Trigger"]["false_alarms_per_day"] > LIMIT else "", most_writes=MOST_WRITES,
         commit=(state["git_commit"] or "unknown")[:7], dirty=" with uncommitted changes" if state["git_dirty"] else "",
         versions=", ".join(f"{name.upper()} version {version}" for name, version in versions.items()),
         sources=source_lines(snapshots), next_rate=next_rate,
@@ -244,7 +246,7 @@ LIVE = """# Live path
 
 Written by `python -m evaluation.trigger runs` at commit `{commit}`{dirty}. All numbers are in [summary.json](summary.json).
 
-The offline side starts from the stored raw events: it computes the features of the whole run again, the two rules with the code of the [baselines](../../baselines/README.md), and the scores with direct calls of the model code. Two scores within {tolerance:g} count as equal.
+The offline side starts from the stored raw events: it computes the features of the whole run again, the rules on addresses and setpoints with the code of the [baselines](../../baselines/README.md), the rule on the number of writes, and the scores with direct calls of the model code. Two scores within {tolerance:g} count as equal.
 
 ## Runs
 

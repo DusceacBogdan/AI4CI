@@ -246,7 +246,7 @@ After a new M2 is promoted, train M3 again, because M3 learns from the residuals
 
 ### Live alerts
 
-The trigger checks every closed window with two static rules, M1 and M2. A window of a PLC in which at least one of them fires is an alert. Alerts of a PLC that lie close together are one incident. The [brief](docs/briefs/online-trigger.md) has the details.
+The trigger checks every closed window with three static rules, M1 and M2. A window of a PLC in which at least one of them fires is an alert. Alerts of a PLC that lie close together are one incident. The [brief](docs/briefs/online-trigger.md) has the details.
 
 **Once**, after the quick start. The trainings take about 10 minutes together. Skip what you have done already.
 
@@ -289,12 +289,13 @@ python -m evaluation.trigger runs demo-1      # compares the stored alerts with 
 docker compose exec timescaledb sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT * FROM incidents ORDER BY incident_id"'
 ```
 
-`evaluation.trigger runs` replaces the published page in `docs/results/trigger/live/`. The scenarios `configs/scenarios/only_*.yaml` hold one attack each, in 3 hours.
+`evaluation.trigger runs` replaces the published page in `docs/results/trigger/live/`. The scenarios `configs/scenarios/only_*.yaml` hold one attack each, in 3 hours. `repeated_flood.yaml` holds two floods from the address of the HMI.
 
 | Input | Fires when |
 | --- | --- |
 | `unknown_source` | A command came from an address outside the asset inventory |
 | `setpoint_range` | A setpoint in force is outside the range operators use |
+| `write_count` | More than 2 writes came in one window, the most in normal training data. The number fits this simulated plant only |
 | `m1` | The traffic is unusual: the M1 score is at its threshold or above |
 | `m2` | Chlorine (PLC-2) or pressure (PLC-3) does not fit the commands, averaged over 4 windows |
 

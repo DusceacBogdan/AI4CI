@@ -23,24 +23,27 @@ import uvicorn
 import yaml
 
 import evaluation.trigger as offline
+from common.reference import load_reference
 from common.schemas import AttackType
-from etl.snapshots import Snapshot
+from etl.snapshots import Snapshot, attack_free, make_table
 from evaluation.baselines import static_rules
 from evaluation.metrics import alarm_columns, count_alarms, simulated_days
-from features.windows import EPOCH, FEATURE_VERSION, WINDOW
+from features.windows import EPOCH, FEATURE_VERSION, WINDOW, build_rows
 from ingestion import trigger as online
 from ingestion.trigger import (
-    CONFIG, M1, M2, NEEDED, QUIET, SETPOINT_RANGE, UNKNOWN_SOURCE, Answer, Database, Models, Settings, Thresholds,
-    Trigger, Window, check, load_settings, main, rules,
+    CONFIG, M1, M2, NEEDED, QUIET, SETPOINT_RANGE, UNKNOWN_SOURCE, WRITE_COUNT, Answer, Database, Models, Settings,
+    Thresholds, Trigger, Window, check, load_settings, main, rules,
 )
 from models import EMPTY, m2
 from models import server as serving
 from models.registry import NAMES, Champions
-from tests.test_attacks import database, skip_or_fail  # noqa: F401  (database is a fixture)
-from tests.test_features import T0
+from simulator.run import simulate
+from tests.test_attacks import attack, database, skip_or_fail  # noqa: F401  (database is a fixture)
+from tests.test_features import ENGINEER, HMI, T0
 from tests.test_ingestion import signal_handlers, stack  # noqa: F401  (fixtures)
 from tests.test_m2 import few_trees, snapshots, splits  # noqa: F401  (fixtures)
 from tests.test_model_server import first_run, small, windows_of  # noqa: F401  (small is a fixture)
+from tests.test_simulator import config as plant_config
 
 REPO = Path(__file__).resolve().parents[1]
 PLCS = m2.PLCS
@@ -65,7 +68,7 @@ def answer(i=0, m1=0.1, chlorine=0.0, pressure=0.0) -> Answer:
                   thresholds=FILE)
 
 
-# Checks 1 and 6: what fires
+# Checks 1, 6 and 12: what fires
 
 @pytest.mark.parametrize("features, fired", [
     ({}, []),
@@ -74,9 +77,24 @@ def answer(i=0, m1=0.1, chlorine=0.0, pressure=0.0) -> Answer:
     ({"sp_dosing_rate_sp": 44}, [SETPOINT_RANGE]), ({"sp_dosing_rate_sp": 66}, [SETPOINT_RANGE]),
     ({"unknown_source_commands": 3, "sp_dosing_rate_sp": 200}, [UNKNOWN_SOURCE, SETPOINT_RANGE]),
     ({"sp_dosing_pump_mode": 0}, []),  # has no operator range
+    ({"writes_single": 2}, []), ({"writes_multiple": 2}, []), ({"writes_single": 1, "writes_multiple": 1}, []),
+    ({"writes_single": 3}, [WRITE_COUNT]), ({"writes_multiple": 3}, [WRITE_COUNT]),
+    ({"writes_single": 2, "writes_multiple": 1}, [WRITE_COUNT]),
+    ({"writes_single": 1, "writes_multiple": 2}, [WRITE_COUNT]),
+    ({"writes_multiple": 2, "in_maintenance": 1}, []), ({"writes_multiple": 3, "in_maintenance": 1}, [WRITE_COUNT]),
 ])
 def test_the_static_rules(features, fired):
     assert rules({**EMPTY["PLC-2"], **features}) == fired
+
+
+@pytest.mark.parametrize("split", ["train", "validation", "trial"])
+def test_normal_writes_stay_below_the_rule_also_in_planned_maintenance(splits, split):  # noqa: F811
+    snapshot = splits[split]
+    writes, free = offline.write_counts(snapshot), attack_free(snapshot)
+    assert writes[free & (snapshot.column("in_maintenance") == 1)].max() > 0
+    fired = np.array([WRITE_COUNT in rules({name: value for name, value in row.items() if value is not None})
+                      for row in snapshot.table.to_pylist()])  # None: columns of the other PLCs
+    assert not fired[free].any() and set(snapshot.column("label")[fired]) == {"command_flood"}
 
 
 def test_a_score_at_its_threshold_fires_at_its_own_plc_only():
@@ -228,6 +246,20 @@ def test_offline_a_score_at_its_threshold_fires_as_well(splits, small):  # noqa:
     assert flags[M1].any() and set(plcs[flags[M2]]) == {"PLC-2", "PLC-3"}
 
 
+def test_the_static_rules_alone_find_a_flood_from_a_known_address_but_no_scan(splits, small):  # noqa: F811
+    snapshot = splits["validation_known_source"]
+    flags = offline.fired(snapshot, offline.score(Champions(VERSIONS, small), snapshot.table), THRESHOLDS)
+    found = offline.detectors(snapshot, flags)["Static rules alone"]["per_type"]
+    assert (found["command_flood"]["detected"], found["reconnaissance"]["detected"]) == (1, 0)
+
+
+def test_the_limit_of_writes_is_checked_against_the_training_data(splits, small, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(offline, "load_snapshots", lambda *args: splits)
+    monkeypatch.setattr(offline, "MOST_WRITES", 99)
+    with pytest.raises(ValueError, match="MOST_WRITES is 99"):
+        offline.choose_command(Champions(VERSIONS, small))
+
+
 def test_the_thresholds_in_the_repository_can_be_read_and_errors_are_one_line(tmp_path, capsys):
     settings = load_settings(REPO / CONFIG)
     summary = json.loads((REPO / offline.OUT / "summary.json").read_text())
@@ -347,7 +379,7 @@ def test_online_alerts_and_incidents_are_those_of_the_offline_calculation(
         for name in ("safe_mode_any", "in_maintenance", "label"):
             seen |= {(name, value) for value in set(table[name].to_pylist())}
         seen |= {("pump", value) for value in table["pump_on_last"].to_pylist()}
-    assert kinds.keys() == {UNKNOWN_SOURCE, SETPOINT_RANGE, M1, M2}
+    assert kinds.keys() == {UNKNOWN_SOURCE, SETPOINT_RANGE, WRITE_COUNT, M1, M2}
     assert {("pump", 0), ("pump", 1), ("safe_mode_any", 1), ("safe_mode_any", 0), ("in_maintenance", 1)} <= seen
     assert {("label", kind.value) for kind in AttackType} <= seen
     output = capsys.readouterr().out
@@ -430,6 +462,24 @@ def test_silence_does_not_end_an_incident_of_the_silent_input(plant, fake, confi
     # An incident of a rule can end meanwhile, because the rules still have an answer.
     assert play(admin, prefix + "c", fake, config, [dict(SCAN), *(dict(silence) for _ in range(QUIET))]) == [
         ("PLC-2", 0, 0, [UNKNOWN_SOURCE])]
+
+
+@pytest.mark.parametrize("plc, source, code", [
+    ("PLC-2", HMI, "writes_single"), ("PLC-3", HMI, "writes_single"),
+    ("PLC-2", ENGINEER, "writes_multiple"), ("PLC-3", ENGINEER, "writes_multiple")])
+def test_a_second_flood_from_a_known_address_is_found_without_the_models(plant, config, plc, source, code):
+    admin, run_id = plant
+    floods = [attack("command_flood", start=start, target=plc, src_ip=source) for start in ("20m", "40m")]
+    run = simulate(plant_config(seed=41, duration="1h", attacks=floods))
+    rows = build_rows(load_reference(offline.PLANT), [event for _, event in run.telemetry + run.modbus])
+    windows = recorded(make_table(run.run_id, rows, run.attacks))
+    assert max(w.rows[plc][code] for w in windows) > 100
+    close_windows(admin, run_id, windows)
+    main(["--models", "http://127.0.0.1:1", "--config", config, "--drain"])
+    incidents = stored(admin, run_id)["incidents"]
+    assert [(row[1], row[4]) for row in incidents] == [(plc, [WRITE_COUNT])] * 2
+    for (opened, *_), record in zip(incidents, run.attacks):
+        assert opened <= record.start_ts < opened + 2 * WINDOW
 
 
 def test_silent_models_are_shown_everywhere_and_the_rules_give_the_same_alerts(plant, fake, config, capsys):

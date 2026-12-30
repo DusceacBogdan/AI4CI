@@ -1,0 +1,8 @@
+# Two floods at PLC-2 from the address of the HMI. In the second one, no pair of source and register is new.
+# Run: python -m simulator --scenario configs/scenarios/repeated_flood.yaml --seed 41 --out data/repeated41
+
+duration: 3h
+
+attacks:
+  - {type: command_flood, src_ip: 10.0.1.10, target: PLC-2}
+  - {type: command_flood, src_ip: 10.0.1.10, target: PLC-2}

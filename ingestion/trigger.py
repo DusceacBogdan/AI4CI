@@ -40,7 +40,9 @@ QUIET = 11  # windows without an alert end an incident. evaluation/metrics.py gr
 SCHEMA_COMMAND = ("docker compose exec timescaledb sh -c 'psql -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" "
                   "-f /docker-entrypoint-initdb.d/003_trigger.sql'")
 
-UNKNOWN_SOURCE, SETPOINT_RANGE, M1, M2 = "unknown_source", "setpoint_range", "m1", "m2"
+MOST_WRITES = 2  # to one PLC in a window: the most in any attack-free window of train. evaluation/trigger.py checks it
+
+UNKNOWN_SOURCE, SETPOINT_RANGE, WRITE_COUNT, M1, M2 = "unknown_source", "setpoint_range", "write_count", "m1", "m2"
 
 
 class Thresholds(Strict):
@@ -86,7 +88,9 @@ class Finding(NamedTuple):
 def rules(features: dict) -> list[str]:
     outside = any(not r.operator_range[0] <= features[f"sp_{r.name}"] <= r.operator_range[1]
                   for r in REGISTERS if r.operator_range and f"sp_{r.name}" in features)
-    return [UNKNOWN_SOURCE] * (features["unknown_source_commands"] > 0) + [SETPOINT_RANGE] * outside
+    writes = features["writes_single"] + features["writes_multiple"]
+    return ([UNKNOWN_SOURCE] * (features["unknown_source_commands"] > 0) + [SETPOINT_RANGE] * outside
+            + [WRITE_COUNT] * (writes > MOST_WRITES))
 
 
 def check(window: Window, answer: Optional[Answer], thresholds: Thresholds) -> dict[str, Finding]:

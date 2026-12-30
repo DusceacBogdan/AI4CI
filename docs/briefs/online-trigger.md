@@ -8,9 +8,9 @@ An **alert** is one window of one PLC in which at least one input fired. An **in
 
 Trials on seeds 41 to 80 with the champions, thresholds always from other days than the measured ones.
 
-- **The common limit.** On `validation`, the two rules and both models with the thresholds of their model files give 15 false alarms in 5 days: exactly 3.0 per day. Alone, M1 gives 13 and M2 4. Two of those of M2 belong to an alarm that a rule raises for an attack.
+- **The common limit.** On `validation`, the static rules and both models with the thresholds of their model files give 15 false alarms in 5 days: exactly 3.0 per day. Alone, M1 gives 13 and M2 4. Two of those of M2 belong to an alarm that a rule raises for an attack.
 - **How to share the limit.** M2 can get more of it and M1 less. On 16 random draws of 5 validation days out of 40, that lowers the recall on days with scans and floods from the HMI address from 0.97 to 0.64 (median): M1 then loses the scans. With the M2 limit of the published model, recall is 0.99 on days like `trial` and 0.97 on days with a known address. False alarms on the other 35 days: 1.8 to 5.0 per day, median 2.5. Five validation days fix the rate only roughly.
-- **Repeated floods.** M1 flags a flood from a known address mainly in the window in which a pair of source and register is new. A second flood from the HMI at PLC-2 or PLC-3 was found in 0 to 9 of 20 runs. The rule "more writes than in any attack-free window of `train`" (more than 2) finds 20 of 20, with no false alarm on `validation`, `trial` and 40 more days. The plan names only two static rules, so the user decides about a third one. Until then the results show it as a candidate, and the trigger does not use it.
+- **Repeated floods.** M1 flags a flood from a known address mainly in the window in which a pair of source and register is new. A second flood from the HMI at PLC-2 or PLC-3 was found in 0 to 9 of 20 runs. The rule "more writes than in any attack-free window of `train`" (more than 2) finds 20 of 20, with no false alarm on `validation`, `trial` and 40 more days. So it is the third static rule. The user approved it on 30 December 2026, see the [plan changes](../plan-changes.md).
 
 ## Design
 
@@ -24,8 +24,11 @@ Trials on seeds 41 to 80 with the champions, thresholds always from other days t
 | --- | --- |
 | `unknown_source` | a command came from an address outside the asset inventory |
 | `setpoint_range` | a setpoint in force is outside the operator range |
+| `write_count` | more than 2 writes came in the window, function codes 6 and 16 together. Also in planned maintenance |
 | `m1` | the M1 score is at the common threshold or above |
 | `m2` | the residual of the alarm sensor of this PLC is at its threshold or above: chlorine at PLC-2, pressure at PLC-3. PLC-1 has none |
+
+The first three are the static rules. They need no model. The 2 of `write_count` is the most in any attack-free window of `train`. `evaluation.trigger choose` stops if that is no longer true.
 
 **Common thresholds.** `configs/trigger.yaml` holds them. `python -m evaluation.trigger choose` writes it: M2 keeps the thresholds of its model file, which come from its own limit of 1 per day. M1 gets the lowest threshold with which all inputs together stay within 3 false alarms per day on `validation`, searching down from the highest score as in the training of M1.
 
@@ -54,6 +57,7 @@ Windows without models are not scored again later. An attack that only M1 can se
 
 ## Limits
 
+- `write_count` does not see an attack with 2 writes or fewer per window. The number fits this simulated plant only: a plant with more normal writes needs its own.
 - If both streams fall silent, no window closes, and no alert can come. The trigger cannot tell this from the end of a run. An incident that is open at that moment stays open.
 - Ingestion does not know about safe mode yet. After safe mode starts, the recorded setpoints are wrong until the next write. So `setpoint_range` can go on after an attack, and `m2` can fire. The decision layer has to record its actions first.
 - A lost setpoint write looks like spoofing. It gives one false incident of up to 3.3 hours, and an attack in that time joins it.
@@ -71,6 +75,7 @@ Windows without models are not scored again later. An attack that only M1 can se
 | `configs/trigger.yaml` | Common thresholds and the models they belong to |
 | `evaluation/trigger.py` | `choose`: thresholds and `docs/results/trigger/`. `runs RUN_ID ...`: compares stored runs with the offline calculation, writes `docs/results/trigger/live/` |
 | `configs/scenarios/only_*.yaml` | One attack type each, for the live runs (Section 6.2 needs them as well) |
+| `configs/scenarios/repeated_flood.yaml` | Two floods at PLC-2 from the address of the HMI |
 | `tests/test_trigger.py` | Tests |
 
 ## Acceptance checks
@@ -86,3 +91,4 @@ Windows without models are not scored again later. An attack that only M1 can se
 9. **Time.** From the question for new windows to the end of the transaction, the longest time is under 100 ms over at least 500 windows of the live runs. `latency_ms` ends just before the commit, the summary line of the trigger includes it. With 100 stored days in the database, the queries take a few ms. Catches a query that reads the whole table for every window.
 10. **Comparison.** The results show recall, precision, time to detect and false alarms per day for the static rules alone, with M1, with M2 and with both, per attack type, on both validation splits and `trial`.
 11. **From a fresh checkout.** The commands in `README.md`, in order, end with visible alerts. The SQL file works on a new volume and on an existing one, twice in a row. An old database gives one line that names the command.
+12. **The rule on writes.** Exactly 2 writes in a window do not fire and 3 do, for function code 6, for 16 and for a mix, in planned maintenance as well. No attack-free window of the test runs fires. A second flood from the same known address at PLC-2 or PLC-3 opens an incident with a silent model server. Catches "2 or more", and a count of one function code only.
