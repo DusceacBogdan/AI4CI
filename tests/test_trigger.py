@@ -82,6 +82,7 @@ def answer(i=0, m1=0.1, chlorine=0.0, pressure=0.0) -> Answer:
     ({"writes_single": 2, "writes_multiple": 1}, [WRITE_COUNT]),
     ({"writes_single": 1, "writes_multiple": 2}, [WRITE_COUNT]),
     ({"writes_multiple": 2, "in_maintenance": 1}, []), ({"writes_multiple": 3, "in_maintenance": 1}, [WRITE_COUNT]),
+    ({"writes_multiple": 2, "safe_mode": 1}, []), ({"writes_multiple": 3, "safe_mode": 1}, [WRITE_COUNT]),
 ])
 def test_the_static_rules(features, fired):
     assert rules({**EMPTY["PLC-2"], **features}) == fired
@@ -95,6 +96,7 @@ def test_normal_writes_stay_below_the_rule_also_in_planned_maintenance(splits, s
     fired = np.array([WRITE_COUNT in rules({name: value for name, value in row.items() if value is not None})
                       for row in snapshot.table.to_pylist()])  # None: columns of the other PLCs
     assert not fired[free].any() and set(snapshot.column("label")[fired]) == {"command_flood"}
+    assert set(snapshot.column("pump_on_last")[free & (snapshot.column("plc_id") == "PLC-1")]) >= {0, 1}
 
 
 def test_a_score_at_its_threshold_fires_at_its_own_plc_only():
@@ -244,6 +246,20 @@ def test_offline_a_score_at_its_threshold_fires_as_well(splits, small):  # noqa:
     highest = {sensor: float(np.nanmax(scores.m2[plcs == m2.SENSOR_COLUMNS[sensor][0]])) for sensor in THRESHOLDS.m2}
     flags = offline.fired(snapshot, scores, Thresholds(m1=float(scores.m1.max()), m2=highest))
     assert flags[M1].any() and set(plcs[flags[M2]]) == {"PLC-2", "PLC-3"}
+
+
+def test_offline_writes_are_counted_as_online(splits, small):  # noqa: F811
+    snapshot = splits["validation"]
+    scores = offline.score(Champions(VERSIONS, small), snapshot.table)
+    counts = [(single, multiple) for single in range(4) for multiple in range(4)]
+    table = snapshot.table
+    for i, name in enumerate(("writes_single", "writes_multiple")):
+        values = np.array([counts[row % len(counts)][i] for row in range(len(table))])
+        table = table.set_column(table.column_names.index(name), name, pa.array(values, table.schema.field(name).type))
+    flags = offline.fired(Snapshot(table, [], {}), scores, THRESHOLDS)[WRITE_COUNT]
+    empty = EMPTY["PLC-1"]
+    assert [bool(flag) for flag in flags[:len(counts)]] == [
+        rules({**empty, "writes_single": a, "writes_multiple": b}) == [WRITE_COUNT] for a, b in counts]
 
 
 def test_the_static_rules_alone_find_a_flood_from_a_known_address_but_no_scan(splits, small):  # noqa: F811

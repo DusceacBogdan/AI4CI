@@ -116,7 +116,7 @@ On `trial`, on which nothing was chosen, the trigger detects **{trigger[detected
 - **What they cost.** All false alarms come from the models. On `trial`, {precision:.0%} of the alarms of the trigger belong to an attack, and {rules_precision:.0%} of those of the rules.
 - **The limit holds on `validation` only.** Five days fix the rate roughly. On `trial` it is {trigger[false_alarms_per_day]:.1f} per day{above}.
 - **Limits of the rule on writes.** It fires at more than {most_writes} writes to a PLC in a window, because {most_writes} is the most in any attack-free window of `train`. An attack with {most_writes} writes or fewer per window stays below it. The number fits this simulated plant only.
-- **What the tables do not show.** M1 can miss a second flood from the same known address, and the rule on writes is there for it. The splits hold no second flood, but the [live path](live/README.md) and the trials in the [brief](../../briefs/online-trigger.md) do.
+- **What the tables do not show.** M1 can miss a second flood from the same known address, and the rule on writes is there for it. The splits hold no second flood. The [brief](../../briefs/online-trigger.md) has the trials with one.
 
 Written by `python -m evaluation.trigger choose` at commit `{commit}`{dirty}. All numbers are in [summary.json](summary.json). Champions: {versions}. The comparison with the live path is in [live](live/README.md).
 

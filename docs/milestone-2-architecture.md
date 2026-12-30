@@ -304,7 +304,7 @@ A **setpoint in force** is the last accepted value written to that register, or 
 
 The **trigger** raises an alert when at least one of three inputs fires:
 
-- **Static rules:** a command from an address outside the asset inventory, a setpoint in force outside the range operators use, or more than 2 writes to one PLC in a window. 2 is the most in any attack-free training window of this simulated plant.
+- **Static rules:** a command from an address outside the asset inventory, a setpoint in force outside the range operators use, or more than 2 writes to one PLC in a window. 2 is the most in any attack-free window of `train`, so the number fits this simulated plant only.
 - **M1:** the score is above its threshold.
 - **M2:** the residual of a sensor, averaged over the last 4 windows, is above the threshold of that sensor. One threshold for the largest residual of all sensors hides spoofing behind the noise of the others.
 

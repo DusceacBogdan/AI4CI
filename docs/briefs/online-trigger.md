@@ -58,6 +58,8 @@ Windows without models are not scored again later. An attack that only M1 can se
 ## Limits
 
 - `write_count` does not see an attack with 2 writes or fewer per window. The number fits this simulated plant only: a plant with more normal writes needs its own.
+- Several setpoint changes at one PLC within 30 s fire `write_count` as well. On the 10 sweep days, where setpoints change far more often than normal, 19 of 86,400 windows have 3 or 4 writes.
+- The M3 training and its results use the rules from before `write_count`. They stay valid as they are.
 - If both streams fall silent, no window closes, and no alert can come. The trigger cannot tell this from the end of a run. An incident that is open at that moment stays open.
 - Ingestion does not know about safe mode yet. After safe mode starts, the recorded setpoints are wrong until the next write. So `setpoint_range` can go on after an attack, and `m2` can fire. The decision layer has to record its actions first.
 - A lost setpoint write looks like spoofing. It gives one false incident of up to 3.3 hours, and an attack in that time joins it.
@@ -91,4 +93,4 @@ Windows without models are not scored again later. An attack that only M1 can se
 9. **Time.** From the question for new windows to the end of the transaction, the longest time is under 100 ms over at least 500 windows of the live runs. `latency_ms` ends just before the commit, the summary line of the trigger includes it. With 100 stored days in the database, the queries take a few ms. Catches a query that reads the whole table for every window.
 10. **Comparison.** The results show recall, precision, time to detect and false alarms per day for the static rules alone, with M1, with M2 and with both, per attack type, on both validation splits and `trial`.
 11. **From a fresh checkout.** The commands in `README.md`, in order, end with visible alerts. The SQL file works on a new volume and on an existing one, twice in a row. An old database gives one line that names the command.
-12. **The rule on writes.** Exactly 2 writes in a window do not fire and 3 do, for function code 6, for 16 and for a mix, in planned maintenance as well. No attack-free window of the test runs fires. A second flood from the same known address at PLC-2 or PLC-3 opens an incident with a silent model server. Catches "2 or more", and a count of one function code only.
+12. **The rule on writes.** Exactly 2 writes in a window do not fire and 3 do, for function code 6, for 16 and for a mix, in planned maintenance as well. No attack-free window of the test runs fires, with the pump on or off and with lost events. Safe mode changes nothing: it writes no command, and a command to a PLC in safe mode still counts. Offline gives the same flags. A second flood from the same known address at PLC-2 or PLC-3 opens an incident with a silent model server. Catches "2 or more", and a count of one function code only.
