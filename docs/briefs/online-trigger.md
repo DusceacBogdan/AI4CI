@@ -58,6 +58,7 @@ Windows without models are not scored again later. An attack that only M1 can se
 - Ingestion does not know about safe mode yet. After safe mode starts, the recorded setpoints are wrong until the next write. So `setpoint_range` can go on after an attack, and `m2` can fire. The decision layer has to record its actions first.
 - A lost setpoint write looks like spoofing. It gives one false incident of up to 3.3 hours, and an attack in that time joins it.
 - Many false incidents fall in the first hour of a run: 8 of 15 on `validation`, 23 of 69 on `trial`. Every pair of source and register is new then, and M1 reacts to new pairs.
+- An incident of one single `m1` alert is nearly always false: 13 of 13 on `validation`, 60 of 60 on `trial`, 14 of 17 on `validation_known_source`. The other three are floods at PLC-1 from a known address. So the decision layer can wait before it acts on one, but must not drop it.
 - The time limit of 1 s counts for each read. A server that sends an answer in single bytes can hold a window longer.
 - A server that accepts requests but does not answer costs 1 s per window. In runs faster than 30x, the trigger then falls behind and catches up later.
 
