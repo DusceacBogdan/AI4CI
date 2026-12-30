@@ -1,5 +1,5 @@
 {
-  "git_commit": "9dc36ae5d480a9e7d78320cdff28ce9808687fe9",
+  "git_commit": "8f765e0164ebccfc36699edc3b32421786a73a50",
   "git_dirty": false,
   "model_versions": {
     "m1": 1,
@@ -91,6 +91,28 @@
       }
     },
     {
+      "run_id": "live-repeated_flood-seed-47",
+      "attacks": [
+        "command_flood",
+        "command_flood"
+      ],
+      "windows": 360,
+      "windows_without_models": 0,
+      "alerts": 7,
+      "incidents": 3,
+      "false_incidents": 1,
+      "differences": [],
+      "online_vs_offline_features": {
+        "rows_compared": 1080,
+        "rows_that_differ": 0,
+        "values_compared": 27000,
+        "values_that_differ": 0,
+        "rows_that_differ_per_feature": {},
+        "rows_only_online": 0,
+        "rows_only_offline": 0
+      }
+    },
+    {
       "run_id": "live-normal-seed-46",
       "attacks": [],
       "windows": 360,
@@ -112,18 +134,18 @@
   ],
   "results": {
     "Trigger, as stored": {
-      "attacks": 4,
-      "detected": 4,
+      "attacks": 6,
+      "detected": 6,
       "event_recall": 1.0,
-      "alarms": 13,
-      "false_alarms": 9,
-      "alarm_precision": 0.3076923076923077,
-      "false_alarms_per_day": 14.4,
-      "flagged_share_of_attack_free_rows": 0.0018953752843062926,
+      "alarms": 16,
+      "false_alarms": 10,
+      "alarm_precision": 0.375,
+      "false_alarms_per_day": 13.333333333333334,
+      "flagged_share_of_attack_free_rows": 0.001895435160322224,
       "per_type": {
         "command_flood": {
-          "attacks": 1,
-          "detected": 1,
+          "attacks": 3,
+          "detected": 3,
           "median_time_to_detect_s": 12.038
         },
         "malicious_setpoint": {
@@ -144,18 +166,18 @@
       }
     },
     "Static rules alone": {
-      "attacks": 4,
-      "detected": 3,
-      "event_recall": 0.75,
-      "alarms": 3,
+      "attacks": 6,
+      "detected": 5,
+      "event_recall": 0.8333333333333334,
+      "alarms": 5,
       "false_alarms": 0,
       "alarm_precision": 1.0,
       "false_alarms_per_day": 0.0,
       "flagged_share_of_attack_free_rows": 0.0,
       "per_type": {
         "command_flood": {
-          "attacks": 1,
-          "detected": 1,
+          "attacks": 3,
+          "detected": 3,
           "median_time_to_detect_s": 12.038
         },
         "malicious_setpoint": {
@@ -177,8 +199,8 @@
     }
   },
   "latency_ms": {
-    "median": 16.426811999999998,
-    "p99": 20.654894220000003,
-    "max": 25.124958
+    "median": 18.978811999999998,
+    "p99": 24.098827999999948,
+    "max": 83.73371
   }
 }
