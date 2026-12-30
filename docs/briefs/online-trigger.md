@@ -65,6 +65,7 @@ Windows without models are not scored again later. An attack that only M1 can se
 - A lost setpoint write looks like spoofing. It gives one false incident of up to 3.3 hours, and an attack in that time joins it.
 - Many false incidents fall in the first hour of a run: 8 of 15 on `validation`, 23 of 69 on `trial`. Every pair of source and register is new then, and M1 reacts to new pairs.
 - An incident of one single `m1` alert and nothing else was false every time: 13 on `validation`, 14 on `validation_known_source`, 60 on `trial`. Before `write_count`, three of them were floods at PLC-1. An attack with 2 writes or fewer per window can still look like this, so the decision layer can wait before it acts on one, but must not drop it.
+- Check 9 is met in all but one window. In the published live runs, 1 of 2160 windows took 115.2 ms with the commit, during a short stall of the machine with six simulators at 180x. The median is 20.4 ms. Five runs before that, 1800 windows, stayed below 37 ms. A window lasts 30 s, so such a stall costs no alert.
 - The time limit of 1 s counts for each read. A server that sends an answer in single bytes can hold a window longer.
 - A server that accepts requests but does not answer costs 1 s per window. In runs faster than 30x, the trigger then falls behind and catches up later.
 
