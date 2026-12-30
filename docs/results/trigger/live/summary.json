@@ -1,0 +1,206 @@
+{
+  "git_commit": "8f765e0164ebccfc36699edc3b32421786a73a50",
+  "git_dirty": false,
+  "model_versions": {
+    "m1": 1,
+    "m2": 1
+  },
+  "runs": [
+    {
+      "run_id": "live-reconnaissance-seed-42",
+      "attacks": [
+        "reconnaissance"
+      ],
+      "windows": 360,
+      "windows_without_models": 0,
+      "alerts": 8,
+      "incidents": 5,
+      "false_incidents": 4,
+      "differences": [],
+      "online_vs_offline_features": {
+        "rows_compared": 1080,
+        "rows_that_differ": 0,
+        "values_compared": 27000,
+        "values_that_differ": 0,
+        "rows_that_differ_per_feature": {},
+        "rows_only_online": 0,
+        "rows_only_offline": 0
+      }
+    },
+    {
+      "run_id": "live-malicious_setpoint-seed-43",
+      "attacks": [
+        "malicious_setpoint"
+      ],
+      "windows": 360,
+      "windows_without_models": 0,
+      "alerts": 37,
+      "incidents": 2,
+      "false_incidents": 1,
+      "differences": [],
+      "online_vs_offline_features": {
+        "rows_compared": 1080,
+        "rows_that_differ": 0,
+        "values_compared": 27000,
+        "values_that_differ": 0,
+        "rows_that_differ_per_feature": {},
+        "rows_only_online": 0,
+        "rows_only_offline": 0
+      }
+    },
+    {
+      "run_id": "live-sensor_spoofing-seed-44",
+      "attacks": [
+        "sensor_spoofing"
+      ],
+      "windows": 360,
+      "windows_without_models": 0,
+      "alerts": 45,
+      "incidents": 3,
+      "false_incidents": 2,
+      "differences": [],
+      "online_vs_offline_features": {
+        "rows_compared": 1080,
+        "rows_that_differ": 0,
+        "values_compared": 27000,
+        "values_that_differ": 0,
+        "rows_that_differ_per_feature": {},
+        "rows_only_online": 0,
+        "rows_only_offline": 0
+      }
+    },
+    {
+      "run_id": "live-command_flood-seed-45",
+      "attacks": [
+        "command_flood"
+      ],
+      "windows": 360,
+      "windows_without_models": 0,
+      "alerts": 3,
+      "incidents": 2,
+      "false_incidents": 1,
+      "differences": [],
+      "online_vs_offline_features": {
+        "rows_compared": 1080,
+        "rows_that_differ": 0,
+        "values_compared": 27000,
+        "values_that_differ": 0,
+        "rows_that_differ_per_feature": {},
+        "rows_only_online": 0,
+        "rows_only_offline": 0
+      }
+    },
+    {
+      "run_id": "live-repeated_flood-seed-47",
+      "attacks": [
+        "command_flood",
+        "command_flood"
+      ],
+      "windows": 360,
+      "windows_without_models": 0,
+      "alerts": 7,
+      "incidents": 3,
+      "false_incidents": 1,
+      "differences": [],
+      "online_vs_offline_features": {
+        "rows_compared": 1080,
+        "rows_that_differ": 0,
+        "values_compared": 27000,
+        "values_that_differ": 0,
+        "rows_that_differ_per_feature": {},
+        "rows_only_online": 0,
+        "rows_only_offline": 0
+      }
+    },
+    {
+      "run_id": "live-normal-seed-46",
+      "attacks": [],
+      "windows": 360,
+      "windows_without_models": 0,
+      "alerts": 1,
+      "incidents": 1,
+      "false_incidents": 1,
+      "differences": [],
+      "online_vs_offline_features": {
+        "rows_compared": 1080,
+        "rows_that_differ": 0,
+        "values_compared": 27000,
+        "values_that_differ": 0,
+        "rows_that_differ_per_feature": {},
+        "rows_only_online": 0,
+        "rows_only_offline": 0
+      }
+    }
+  ],
+  "results": {
+    "Trigger, as stored": {
+      "attacks": 6,
+      "detected": 6,
+      "event_recall": 1.0,
+      "alarms": 16,
+      "false_alarms": 10,
+      "alarm_precision": 0.375,
+      "false_alarms_per_day": 13.333333333333334,
+      "flagged_share_of_attack_free_rows": 0.001895435160322224,
+      "per_type": {
+        "command_flood": {
+          "attacks": 3,
+          "detected": 3,
+          "median_time_to_detect_s": 12.038
+        },
+        "malicious_setpoint": {
+          "attacks": 1,
+          "detected": 1,
+          "median_time_to_detect_s": 0.815
+        },
+        "reconnaissance": {
+          "attacks": 1,
+          "detected": 1,
+          "median_time_to_detect_s": 17.02
+        },
+        "sensor_spoofing": {
+          "attacks": 1,
+          "detected": 1,
+          "median_time_to_detect_s": 81.223
+        }
+      }
+    },
+    "Static rules alone": {
+      "attacks": 6,
+      "detected": 5,
+      "event_recall": 0.8333333333333334,
+      "alarms": 5,
+      "false_alarms": 0,
+      "alarm_precision": 1.0,
+      "false_alarms_per_day": 0.0,
+      "flagged_share_of_attack_free_rows": 0.0,
+      "per_type": {
+        "command_flood": {
+          "attacks": 3,
+          "detected": 3,
+          "median_time_to_detect_s": 12.038
+        },
+        "malicious_setpoint": {
+          "attacks": 1,
+          "detected": 1,
+          "median_time_to_detect_s": 0.815
+        },
+        "reconnaissance": {
+          "attacks": 1,
+          "detected": 1,
+          "median_time_to_detect_s": 17.02
+        },
+        "sensor_spoofing": {
+          "attacks": 1,
+          "detected": 0,
+          "median_time_to_detect_s": null
+        }
+      }
+    }
+  },
+  "latency_ms": {
+    "median": 18.978811999999998,
+    "p99": 24.098827999999948,
+    "max": 83.73371
+  }
+}
