@@ -1,0 +1,6 @@
+# The chlorine dose changes, while the sensors show the 5 minutes before the attack again. Nothing else happens in these 3 hours.
+
+duration: 3h
+
+attacks:
+  - type: sensor_spoofing

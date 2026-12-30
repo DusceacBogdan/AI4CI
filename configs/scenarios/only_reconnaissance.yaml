@@ -1,0 +1,6 @@
+# A scan of the registers of one PLC from an unknown address. Nothing else happens in these 3 hours.
+
+duration: 3h
+
+attacks:
+  - type: reconnaissance

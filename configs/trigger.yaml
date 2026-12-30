@@ -1,0 +1,8 @@
+# Written by python -m evaluation.trigger choose. Do not edit: the thresholds belong together and to these models.
+thresholds:
+  m1: 0.7433601688136671
+  m2: {PLC-2 chlorine_mg_l: 0.012355317119872741, PLC-3 pressure_bar: 0.05533007741714102}
+chosen_for: {m1: 1, m2: 1}
+model_thresholds:
+  m1: 0.7433601688136671
+  m2: {PLC-2 chlorine_mg_l: 0.012355317119872741, PLC-3 pressure_bar: 0.05533007741714102}

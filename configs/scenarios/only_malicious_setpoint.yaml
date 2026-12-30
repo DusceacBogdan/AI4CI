@@ -1,0 +1,6 @@
+# A chlorine dose far above the operator range, from the operator station. Nothing else happens in these 3 hours.
+
+duration: 3h
+
+attacks:
+  - type: malicious_setpoint
