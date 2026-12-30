@@ -1,0 +1,28 @@
+{
+  "split": "validation",
+  "model_versions": {
+    "m1": 1,
+    "m2": 1,
+    "m3": 1
+  },
+  "git_commit": "b9eadf2d16ee862a4497f062622dd9dea546f6a8",
+  "git_dirty": false,
+  "windows": 1301,
+  "attack": 409,
+  "start": 205,
+  "pump_on": 749,
+  "pump_off": 552,
+  "largest_difference": 0.0,
+  "latency_ms": {
+    "score": {
+      "median": 13.9767499640584,
+      "p99": 16.130875097587705,
+      "max": 36.026166984811425
+    },
+    "classify": {
+      "median": 18.909124890342355,
+      "p99": 21.755791967734694,
+      "max": 26.809458853676915
+    }
+  }
+}
