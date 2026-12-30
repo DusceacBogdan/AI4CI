@@ -57,6 +57,7 @@ Windows without models are not scored again later. An attack that only M1 can se
 - If both streams fall silent, no window closes, and no alert can come. The trigger cannot tell this from the end of a run. An incident that is open at that moment stays open.
 - Ingestion does not know about safe mode yet. After safe mode starts, the recorded setpoints are wrong until the next write. So `setpoint_range` can go on after an attack, and `m2` can fire. The decision layer has to record its actions first.
 - A lost setpoint write looks like spoofing. It gives one false incident of up to 3.3 hours, and an attack in that time joins it.
+- The time limit of 1 s counts for each read. A server that sends an answer in single bytes can hold a window longer.
 - A server that accepts requests but does not answer costs 1 s per window. In runs faster than 30x, the trigger then falls behind and catches up later.
 
 ## Code
@@ -72,7 +73,7 @@ Windows without models are not scored again later. An attack that only M1 can se
 
 ## Acceptance checks
 
-1. **Online equals offline.** For stored runs, the alerts (window, PLC, inputs, both scores within 1e-9) and the incidents (start, end, number of alerts) equal those computed from the raw events with `static_rules`, `m1.score`, `m2.score` and `group_alarms`. Holds for one run of each attack type and one attack-free run through the live path, with the intake pump on and off, with lost events and in the first windows of a run. Catches `>` in place of `>=`, a residual at the wrong PLC, and 4 windows in place of 5.
+1. **Online equals offline.** For stored runs, the alerts (window, PLC, inputs, both scores within 1e-9) and the incidents (start, end, number of alerts) equal those computed from the raw events with `static_rules`, `m1.score`, `m2.score` and `group_alarms`. Holds for one run of each attack type and one attack-free run through the live path, with the intake pump on and off, with lost events and in the first windows of a run. Catches `>` in place of `>=`, the thresholds of the model file in place of the common ones, a residual at the wrong PLC, and 4 windows in place of 5.
 2. **Safe mode.** The same equality on rows of a run with safe mode switched on and off, stored with the flags set. The rows in the request equal the stored ones, flags included: a model that ignores a flag would hide a loss. Catches a request that drops the flags or takes them as 0.
 3. **The limit.** With `configs/trigger.yaml`, all inputs together give at most 3 false alarms per day on `validation`. A search from the outside finds that the next lower M1 score exceeds the limit. `trial` is reported and nothing is chosen on it. Catches thresholds chosen for each model alone.
 4. **Restart.** Stops before the commit, after it, and with `kill -9` at random moments, during an incident and between two, leave the same alerts and incidents as a run without a stop. Two trigger processes at once: the second one ends with one line. Catches a progress mark outside the transaction.

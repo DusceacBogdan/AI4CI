@@ -31,6 +31,9 @@ IDS = {TELEMETRY_STREAM: "seq", MODBUS_STREAM: 'txn_id COLLATE "C"'}  # byte ord
 
 def connect(role: str, password_variable: str) -> psycopg.Connection:
     """Raises KeyError for a missing variable and psycopg.Error."""
+    for name in ("TIMESCALE_HOST", "TIMESCALE_PORT", "POSTGRES_DB"):
+        if "@" in os.environ.get(name, ""):  # an address with a password, which the message of the library would quote
+            raise psycopg.OperationalError(f"{name} holds a whole address")
     return psycopg.connect(
         host=os.environ.get("TIMESCALE_HOST", "localhost"), port=os.environ.get("TIMESCALE_PORT", "5432"),
         dbname=os.environ["POSTGRES_DB"], user=role, password=os.environ[password_variable],

@@ -46,8 +46,9 @@ REPO = Path(__file__).resolve().parents[1]
 PLCS = m2.PLCS
 CHLORINE, PRESSURE = m2.ALARM_SENSORS
 VERSIONS = dict.fromkeys(NAMES, 1)
-THRESHOLDS = Thresholds(m1=0.6, m2={CHLORINE: 0.05, PRESSURE: 0.05})  # of the models in small
-SETTINGS = Settings(thresholds=THRESHOLDS, chosen_for={"m1": 1, "m2": 1}, model_thresholds=THRESHOLDS)
+THRESHOLDS = Thresholds(m1=0.6, m2={CHLORINE: 0.05, PRESSURE: 0.05})  # common ones, of the models in small as well
+FILE = Thresholds(m1=0.9, m2={CHLORINE: 0.9, PRESSURE: 0.9})  # of the served model files. Nothing may use them to decide
+SETTINGS = Settings(thresholds=THRESHOLDS, chosen_for={"m1": 1, "m2": 1}, model_thresholds=FILE)
 SECRET = "hunter2"
 
 
@@ -61,7 +62,7 @@ def answer(i=0, m1=0.1, chlorine=0.0, pressure=0.0) -> Answer:
     scores = m1 if isinstance(m1, dict) else dict.fromkeys(PLCS, m1)
     return Answer(window_start=T0 + i * WINDOW, model_versions={"m1": 1, "m2": 1}, m1_scores=scores,
                   m2_residuals={**dict.fromkeys(m2.SENSORS, 9.0), CHLORINE: chlorine, PRESSURE: pressure},
-                  thresholds=THRESHOLDS)
+                  thresholds=FILE)
 
 
 # Checks 1 and 6: what fires
@@ -148,7 +149,7 @@ def good(request: dict, **changes) -> tuple[int, dict]:
     return 200, {**answer().model_dump(mode="json"), "window_start": newest, **changes}
 
 
-OTHER = Thresholds(m1=0.7, m2=THRESHOLDS.m2).model_dump()
+OTHER = Thresholds(m1=0.7, m2=FILE.m2).model_dump()
 FAULTS = {  # name -> (reply, part of the reason)
     "hangs": (None, "no answer from the model server (ReadTimeout)"),
     "refuses the rows": ((422, {"detail": "x"}), "status 422"),
@@ -219,6 +220,14 @@ def test_m1_gets_the_lowest_threshold_within_the_common_limit(splits, small):  #
     assert false_alarms(common.m1) <= 4 < false_alarms(scores.m1[scores.m1 < common.m1].max())
 
 
+def test_offline_a_score_at_its_threshold_fires_as_well(splits, small):  # noqa: F811
+    snapshot = splits["validation"]
+    scores, plcs = offline.score(Champions(VERSIONS, small), snapshot.table), snapshot.column("plc_id")
+    highest = {sensor: float(np.nanmax(scores.m2[plcs == m2.SENSOR_COLUMNS[sensor][0]])) for sensor in THRESHOLDS.m2}
+    flags = offline.fired(snapshot, scores, Thresholds(m1=float(scores.m1.max()), m2=highest))
+    assert flags[M1].any() and set(plcs[flags[M2]]) == {"PLC-2", "PLC-3"}
+
+
 def test_the_thresholds_in_the_repository_can_be_read_and_errors_are_one_line(tmp_path, capsys):
     settings = load_settings(REPO / CONFIG)
     summary = json.loads((REPO / offline.OUT / "summary.json").read_text())
@@ -264,7 +273,8 @@ def plant(stack, monkeypatch):  # noqa: F811
 @pytest.fixture
 def model_server(small, monkeypatch):  # noqa: F811
     """The address of the real model server with small models."""
-    monkeypatch.setattr(serving, "champions", lambda client: Champions(VERSIONS, small))
+    served = {**small, "m1": {**small["m1"], "threshold": FILE.m1}, "m2": {**small["m2"], "thresholds": FILE.m2}}
+    monkeypatch.setattr(serving, "champions", lambda client: Champions(VERSIONS, served))
     server = uvicorn.Server(uvicorn.Config(serving.create_app(None), port=0, log_level="error"))
     thread = Thread(target=server.run, daemon=True)
     thread.start()
@@ -561,6 +571,15 @@ def test_a_backlog_longer_than_one_read_is_checked_in_order(plant, fake, config,
     assert [r["from_run_start"] for r in fake.requests] == [True] * 4 + [False] * 16
 
 
+def test_windows_of_the_offline_etl_are_not_checked(plant):
+    admin, run_id = plant
+    close_windows(admin, run_id, [quiet_window()])
+    admin.execute("UPDATE window_features SET computed_online = false WHERE run_id = %s", (run_id,))
+    db = Database()
+    with closing(db.conn):
+        assert (db.waiting(), db.windows(run_id, None)) == ([], [])
+
+
 # Check 8, and errors
 
 def test_only_one_trigger_per_database_and_it_works_as_app_role(plant, config, capsys):
@@ -586,6 +605,17 @@ def test_no_password_in_the_output_or_in_a_row(plant, config, monkeypatch, capfd
     output = "".join(capfd.readouterr())
     assert stop.value.code == 2 and "MODELS SILENT" in output and "cannot reach the database" in output
     assert SECRET not in output
+
+
+@pytest.mark.parametrize("name", ["TIMESCALE_HOST", "POSTGRES_DB"])
+def test_an_address_in_a_wrong_setting_is_never_shown(monkeypatch, config, capfd, name):
+    for variable in ("POSTGRES_DB", "APP_DB_PASSWORD"):
+        monkeypatch.setenv(variable, "x")
+    monkeypatch.setenv(name, f"postgres://user:{SECRET}@127.0.0.1:1/plant")
+    with pytest.raises(SystemExit) as stop:
+        main(["--config", config])
+    output = "".join(capfd.readouterr())
+    assert stop.value.code == 2 and name in output and SECRET not in output and output.count("\n") == 1
 
 
 def test_a_new_reason_for_silence_is_printed(plant, fake, config, capsys):
