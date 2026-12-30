@@ -20,8 +20,8 @@
   "limit": 3,
   "false_alarms_per_day_at_the_next_lower_m1_score": 3.8,
   "most_writes": 2.0,
-  "git_commit": "b930cae6001ddc8f6743fa0cb6949556eabc3756",
-  "git_dirty": true,
+  "git_commit": "4c09d0f556be3ccb7319c472ff902db9a7adaaf6",
+  "git_dirty": false,
   "snapshots": {
     "train": {
       "seeds": [

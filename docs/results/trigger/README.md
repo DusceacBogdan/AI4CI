@@ -5,9 +5,9 @@ On `trial`, on which nothing was chosen, the trigger detects **93 of 95** attack
 - **What the models add.** M2 adds spoofing: on `trial`, 36 of 38, and the rules find 0. M1 adds scans and floods from a known address: on `validation_known_source`, the trigger finds 10 of 10 of these, and the rules 0.
 - **What they cost.** All false alarms come from the models. On `trial`, 57% of the alarms of the trigger belong to an attack, and 100% of those of the rules.
 - **The limit holds on `validation` only.** Five days fix the rate roughly. On `trial` it is 3.6 per day, above it.
-- **Repeated floods.** M1 flags a flood from a known address mainly when a pair of source and register is new. In trials (seeds 41 to 60), a second flood from the HMI at PLC-2 or PLC-3 was found in 0 to 9 of 20 runs. The candidate rule "more than 2 writes in a window" found all of them. 2 is the most in any attack-free window of `train`. The splits below hold no second flood, so the tables do not show this.
+- **What the tables do not show.** The splits hold no second flood from the same known address. M1 can miss it, see the trials in the [brief](../../briefs/online-trigger.md). The candidate in the last row is a rule against it: more than 2 writes in a window, the most in any attack-free window of `train`. The trigger does not use it.
 
-Written by `python -m evaluation.trigger choose` at commit `b930cae` with uncommitted changes. All numbers are in [summary.json](summary.json). Champions: M1 version 1, M2 version 1. The comparison with the live path is in [live](live/README.md).
+Written by `python -m evaluation.trigger choose` at commit `4c09d0f`. All numbers are in [summary.json](summary.json). Champions: M1 version 1, M2 version 1. The comparison with the live path is in [live](live/README.md).
 
 - `train`: seeds 1 to 20, 172800 rows, built at commit `e451877`
 - `validation`: seeds 21 to 25, 43200 rows, built at commit `e451877`
