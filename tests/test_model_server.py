@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 from mlflow import MlflowClient
 from mlflow.exceptions import MlflowException
 from mlflow.store.artifact.artifact_repository_registry import get_artifact_repository
+from requests import HTTPError
 
 import models.__main__ as command
 import training.registry as commands
@@ -216,6 +217,17 @@ def test_bad_rows_are_refused_with_one_line(server, splits):  # noqa: F811
             answer = server.post(f"/{endpoint}", json=request)
             assert answer.status_code == 422 and reason in answer.json()["detail"], (reason, answer.text)
             assert "\n" not in answer.json()["detail"] and len(answer.text) < 400
+        for name in ("two\nlines", "\ud800", "x" * 100_000):  # an answer quotes the name
+            features = {**good["rows"][0]["features"], name: 1}
+            for request in ({**good, name: 1}, {**good, "rows": [{**good["rows"][0], "features": features}]
+                                                + good["rows"][1:]}):
+                answer = server.post(f"/{endpoint}", content=json.dumps(request),
+                                     headers={"Content-Type": "application/json"})
+                assert answer.status_code == 422 and "\n" not in answer.json()["detail"] and len(answer.text) < 400
+        for start in ("0001-01-01T00:00:00+14:00", "9999-12-31T23:59:30-14:00"):
+            answer = server.post(f"/{endpoint}", json={**good, "rows": [
+                {**row, "window_start": start} for row in good["rows"][:3]]})
+            assert answer.status_code == 422 and "window_start" in answer.json()["detail"]
         for value in ("NaN", "Infinity", "-Infinity"):
             text = json.dumps(good).replace('"reads": ', f'"reads": {value}, "x": ', 1)
             answer = server.post(f"/{endpoint}", content=text, headers={"Content-Type": "application/json"})
@@ -238,47 +250,39 @@ def test_the_order_of_the_rows_does_not_matter_and_lost_readings_are_fine(server
 
 # Checks 5 and 6
 
-def test_a_reload_serves_the_new_champions_and_never_mixes(server, client, small, splits, tmp_path, monkeypatch):  # noqa: F811
-    windows = windows_of(first_run(splits["train"]))[:41]
-    before = ask(server, "score", windows).json()
-    assert before["model_versions"] == {"m1": 1, "m2": 1}
-    assert ask(server, "classify", windows).json()["model_versions"] == {"m2": 1, "m3": 1}
-    other = m1_train.fit(splits["train"], random_state=1)
-    crown(client, "m1", log("m1", other, tmp_path))  # its threshold is infinite
-    assert ask(server, "score", windows).json() == before  # nothing changes without a reload
-
-    score = m1.score
-
-    def reload_first(*args):
-        monkeypatch.setattr(m1, "score", score)
-        assert server.post("/reload").json() == {"model_versions": {"m1": 2, "m2": 1, "m3": 1}}
-        return score(*args)
-
-    monkeypatch.setattr(m1, "score", reload_first)
-    assert ask(server, "score", windows).json() == before
-    after = ask(server, "score", windows).json()
-    assert after["model_versions"] == {"m1": 2, "m2": 1}
-    assert server.get("/models").json() == {"model_versions": {"m1": 2, "m2": 1, "m3": 1}}
-    assert after["m1_scores"] != before["m1_scores"] and after["m2_residuals"] == before["m2_residuals"]
-    assert after["thresholds"]["m1"] is None
+@pytest.fixture(scope="module")
+def others(small, splits):  # noqa: F811
+    """Other models, in which everything that an answer shows is different."""
+    return {"m1": {**m1_train.fit(splits["train"], random_state=1), "threshold": float("inf")},
+            "m2": {**m2_train.fit(splits, 1), "thresholds": dict.fromkeys(m2.ALARM_SENSORS, 0.07)},
+            "m3": {**small["m3"], "temperature": 4.0}}
 
 
-def test_a_classification_never_mixes_m2_and_m3(server, client, small, splits, tmp_path, monkeypatch):  # noqa: F811
-    windows = windows_of(first_run(splits["train"]))[:41]
-    before = ask(server, "classify", windows).json()
-    crown(client, "m2", log("m2", m2_train.fit(splits, 1) | {"thresholds": small["m2"]["thresholds"]}, tmp_path))
-    crown(client, "m3", log("m3", {**small["m3"], "temperature": 4.0}, tmp_path))
-    score = m2.score
+@pytest.mark.parametrize("endpoint, module, step", [
+    ("score", serving, "to_table"), ("score", m1, "score"), ("score", m2, "score"),
+    ("classify", serving, "to_table"), ("classify", m2, "score"), ("classify", m3, "predict_proba")])
+def test_a_reload_serves_the_new_champions_and_never_mixes(
+        server, client, others, splits, tmp_path, monkeypatch, endpoint, module, step):  # noqa: F811
+    windows, names = windows_of(first_run(splits["train"]))[:41], {"score": ("m1", "m2"), "classify": ("m2", "m3")}
+    before = ask(server, endpoint, windows).json()
+    assert before["model_versions"] == dict.fromkeys(names[endpoint], 1)
+    for name in NAMES:
+        crown(client, name, log(name, others[name], tmp_path))
+    assert ask(server, endpoint, windows).json() == before  # nothing changes without a reload
+
+    original = getattr(module, step)
 
     def reload_first(*args):
-        monkeypatch.setattr(m2, "score", score)
-        assert server.post("/reload").json() == {"model_versions": {"m1": 1, "m2": 2, "m3": 2}}
-        return score(*args)
+        monkeypatch.setattr(module, step, original)
+        assert server.post("/reload").json() == {"model_versions": dict.fromkeys(NAMES, 2)}
+        return original(*args)
 
-    monkeypatch.setattr(m2, "score", reload_first)
-    assert ask(server, "classify", windows).json() == before
-    after = ask(server, "classify", windows).json()
-    assert after["model_versions"] == {"m2": 2, "m3": 2} and after["probabilities"] != before["probabilities"]
+    monkeypatch.setattr(module, step, reload_first)
+    assert ask(server, endpoint, windows).json() == before
+    after = ask(server, endpoint, windows).json()
+    assert after["model_versions"] == dict.fromkeys(names[endpoint], 2)
+    assert all(after[key] != before[key] for key in set(after) - {"window_start"})
+    assert endpoint == "classify" or after["thresholds"]["m1"] is None  # it is infinite
 
 
 def test_a_slow_reload_does_not_bring_older_models_back(server, small, monkeypatch):
@@ -317,14 +321,17 @@ def break_the_champion(how: str, client, small, folder: Path, monkeypatch) -> st
         client.delete_registered_model_alias("m3", "champion")
         return "m3 has no champion"
 
-    def fail(*_, **__):
-        raise MlflowException(f"no answer from http://user:{SECRET}@host")
+    step, error = {"mlflow down": ("get_registered_model", MlflowException),
+                   "download refused": ("download_artifacts", HTTPError)}[how]
 
-    monkeypatch.setattr(MlflowClient, "get_registered_model", fail)
+    def fail(*_, **__):
+        raise error(f"no answer from http://user:{SECRET}@host")
+
+    monkeypatch.setattr(MlflowClient, step, fail)
     return "MLflow does not answer"
 
 
-FAULTS = ("feature version", "damaged file", "no score", "no champion", "mlflow down")
+FAULTS = ("feature version", "damaged file", "no score", "no champion", "mlflow down", "download refused")
 
 
 @pytest.mark.parametrize("how", FAULTS)
@@ -398,6 +405,11 @@ def test_an_interrupted_registration_can_be_repeated(client, small, tmp_path, mo
                 commands.register(client, "m1", run_id)
     commands.register(client, "m1", run_id)
     assert aliases(client, "m1") == {"challenger": 1} and len(client.search_model_versions("name='m1'")) == 1
+    with monkeypatch.context() as patch:  # no champion without its reason
+        patch.setattr(client, "set_model_version_tag", lambda *_: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            commands.promote(client, ["m1"], "x")
+    assert aliases(client, "m1") == {"challenger": 1}
 
 
 def test_what_the_server_would_refuse_is_not_registered(client, small, tmp_path):
@@ -419,6 +431,10 @@ def test_what_the_server_would_refuse_is_not_registered(client, small, tmp_path)
     client.set_terminated(unfinished, "FAILED")
     with pytest.raises(ValueError, match="not finished"):
         commands.register(client, "m1", unfinished)
+    deleted = log("m1", good, tmp_path)
+    client.delete_run(deleted)
+    with pytest.raises(ValueError, match="was deleted"):
+        commands.register(client, "m1", deleted)
     with pytest.raises(ValueError, match="python -m training.m1"):
         commands.register(client, "m1", "0" * 32)
     assert aliases(client, "m1") == {} and not client.search_model_versions("name='m1'")

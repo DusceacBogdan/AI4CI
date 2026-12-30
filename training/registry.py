@@ -60,8 +60,8 @@ def register(client, name: str, run_id: str) -> str:
             raise
         raise ValueError(f"{name}: this MLflow has no run {run_id}. "
                          f"Train the model here first with python -m training.{name}") from None
-    if run.info.status != "FINISHED":
-        raise ValueError(f"{name}: run {run_id} is not finished")
+    if run.info.status != "FINISHED" or run.info.lifecycle_stage != "active":
+        raise ValueError(f"{name}: run {run_id} is not finished or was deleted")
     fetch(client, name, run_id)  # do not register what the server would refuse
     results = validation(name, run)
 
