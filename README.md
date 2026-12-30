@@ -45,6 +45,8 @@ pytest
 | TimescaleDB | `localhost:5432`, database `plant` | Events, features, decisions; labels in the `ground_truth` schema |
 | MLflow | <http://localhost:5001> | Model registry (port 5001 because macOS uses 5000) |
 
+The three ports are open on this machine only (127.0.0.1), because Redis and MLflow have no login. If your containers are older than this setting, run `docker compose up -d` once. The data stays.
+
 The database schema is created from `db/init/` the first time the TimescaleDB volume starts. To recreate it from scratch: `docker compose down -v && docker compose up -d`.
 
 Online services connect as `app_role`, which cannot read the `ground_truth` schema. Only offline ETL and evaluation use `etl_role`, so labels cannot leak into model inputs.
@@ -239,7 +241,7 @@ The answers are for the newest window. Every answer names the model versions beh
 
 Set `from_run_start` to `true` if the run has fewer windows than needed, and send all of them. Without it, too few windows are an error, because the answer would miss attacks. An M2 residual is `null` in the first 4 windows of a run, and in a window without readings and up to 4 windows after it. Wrong rows get the status 422 and one line. The [brief](docs/briefs/model-server.md) has the details.
 
-After a new M2 is promoted, train M3 again, because M3 learns from the residuals of M2. MLflow has no login here, and the server runs code from the model files. So MLflow must only be reachable from hosts you trust.
+After a new M2 is promoted, train M3 again, because M3 learns from the residuals of M2. MLflow has no login here, and the server runs code from the model files. So do not open the port of MLflow to the network.
 
 ## Repository layout
 

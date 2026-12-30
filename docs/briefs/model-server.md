@@ -89,7 +89,7 @@ These numbers are metrics of the MLflow runs already. A small lead can be chance
 
 **Known limits**
 
-- MLflow has no login in this project. Whoever can write to it can make the server run code. It must only be reachable from trusted hosts. Today `docker-compose.yml` opens its port on all network interfaces of the machine.
+- MLflow has no login in this project. Whoever can write to it can make the server run code. So `docker-compose.yml` publishes the ports of MLflow, Redis and TimescaleDB on 127.0.0.1 only. Every program of the same machine can still use them.
 - `/reload` has no login either. It can only load what the registry holds.
 - M3 is trained with the residuals of one M2. After a new M2 is promoted, M3 must be trained again. Nothing checks this.
 - If MLflow is down, a running server goes on, but a new one does not start.
