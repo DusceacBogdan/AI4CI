@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from typing import Iterable
 
 from models.registry import CHALLENGER, CHAMPION, NAMES, PREFIX, aliases, fetch, mlflow_session, run_of
 
@@ -42,6 +43,12 @@ def validation(name: str, run) -> dict[str, float]:
         raise ValueError(f"{name}: run {run.info.run_id} has no metric {exc}") from None
 
 
+def validation_days(run) -> dict[str, str]:
+    """Validation split -> its seeds, as the training logged them."""
+    return {name: seeds for name, seeds in sorted(run.data.params.items())
+            if name.startswith("validation") and name.endswith("_seeds")}
+
+
 def register(client, name: str, run_id: str) -> str:
     """Make the model of this run the challenger if it beats the champion. Returns what happened."""
     from mlflow.exceptions import MlflowException
@@ -65,7 +72,12 @@ def register(client, name: str, run_id: str) -> str:
     if champion is not None:
         if version is not None and int(version) == champion:
             return f"{name}: version {champion} of this run is the champion already"
-        old = validation(name, client.get_run(run_of(client, name, champion)))
+        champion_run = client.get_run(run_of(client, name, champion))
+        # ponytail: the seeds only. A simulator that gives other days for the same seeds is not noticed.
+        if (days := validation_days(run)) != (others := validation_days(champion_run)):
+            raise ValueError(f"{name}: measured on the days {days}, but the champion on {others}. "
+                             "Train both on the same validation runs")
+        old = validation(name, champion_run)
         if not beats(name, results, old):
             return f"{name}: not registered, {results} does not beat {old} of the champion, version {champion}"
     if version is None:
@@ -80,15 +92,19 @@ def register(client, name: str, run_id: str) -> str:
     return f"{name}: version {version} is the challenger, {results}"
 
 
-def promote(client, name: str, reason: str) -> str:
-    """Make the challenger the champion. Returns what happened."""
-    if (version := aliases(client, name).get(CHALLENGER)) is None:
-        raise ValueError(f"{name} has no challenger")
-    fetch(client, name, run_of(client, name, version))
-    client.set_model_version_tag(PREFIX + name, str(version), TAG, reason)
-    client.set_registered_model_alias(PREFIX + name, CHAMPION, str(version))
-    client.delete_registered_model_alias(PREFIX + name, CHALLENGER)
-    return f"{name}: version {version} is the champion"
+def promote(client, names: Iterable[str], reason: str) -> dict[str, int]:
+    """Make the challengers of these models the champions, or change nothing if one cannot be. Returns the versions."""
+    versions = {}
+    for name in names:
+        if (version := aliases(client, name).get(CHALLENGER)) is None:
+            raise ValueError(f"{name} has no challenger")
+        fetch(client, name, run_of(client, name, version))
+        versions[name] = version
+    for name, version in versions.items():
+        client.set_model_version_tag(PREFIX + name, str(version), TAG, reason)
+        client.set_registered_model_alias(PREFIX + name, CHAMPION, str(version))
+        client.delete_registered_model_alias(PREFIX + name, CHALLENGER)
+    return versions
 
 
 def published_run(name: str) -> str:
@@ -116,13 +132,18 @@ def main(argv=None) -> None:
     command.add_argument("names", nargs="+", type=model, metavar="MODEL", help="m1, m2, m3")
     command.add_argument("--reason", required=True, help="the check on the test set that this rests on")
     args = parser.parse_args(argv)
+    if args.command == "promote" and not args.reason.strip():
+        parser.error("--reason must not be empty")
     with mlflow_session(parser):
         from mlflow import MlflowClient
 
         client = MlflowClient()
-        for name in args.names or NAMES:
-            print(register(client, name, published_run(name)) if args.command == "register"
-                  else promote(client, name, args.reason))
+        if args.command == "register":
+            for name in args.names or NAMES:
+                print(register(client, name, published_run(name)))
+        else:
+            for name, version in promote(client, args.names, args.reason).items():
+                print(f"{name}: version {version} is the champion")
 
 
 if __name__ == "__main__":

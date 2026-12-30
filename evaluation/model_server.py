@@ -17,10 +17,10 @@ import requests
 from etl.snapshots import NORMAL, git_state, load_snapshot
 from evaluation.baselines import SNAPSHOTS, table, write_results
 from features.windows import FEATURE_VERSION
-from models import m1, m2, m3
+from models import EMPTY, m1, m2, m3
 from models.m2 import PLCS, SENSOR_COLUMNS
 from models.registry import Champions, champions, mlflow_session
-from models.server import EMPTY, M2_NEEDED
+from models.server import M2_NEEDED
 
 SPLIT = "validation"
 EVERY = 20  # one of so many windows, next to the first ones of each run and all windows with an attack

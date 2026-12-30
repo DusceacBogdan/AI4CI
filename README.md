@@ -221,7 +221,7 @@ python -m models                                           # serves the champion
 python -m evaluation.model_server                          # in a second terminal: writes docs/results/model-server/
 ```
 
-`register` makes a model the challenger if there is no champion yet, or if it beats the champion on the validation runs. It reads the MLflow run from `docs/results/<model>/summary.json`. That run must be in your own MLflow, so train the models here first if it is not. `promote` makes the challengers the champions. That is a decision by hand, after a check on the test set. The reason is stored with the version. To go back to an older version, move the alias `champion` in the MLflow page and call `/reload`.
+`register` makes a model the challenger if there is no champion yet, or if it beats the champion on the validation runs. It reads the MLflow run from `docs/results/<model>/summary.json`. That run must be in your own MLflow, so train the models here first if it is not. The server refuses a model that was trained with another scikit-learn version than the one installed. `promote` makes the challengers the champions, all of the named ones or none. That is a decision by hand, after a check on the test set. The reason is stored with the version. To go back to an older version, move the alias `champion` in the MLflow page and call `/reload`.
 
 | Endpoint | Rows to send | Answer |
 | --- | --- | --- |
@@ -230,7 +230,7 @@ python -m evaluation.model_server                          # in a second termina
 | `GET /models` | | The versions in use |
 | `POST /reload` | | Loads the champions again. If one fails, all models in use stay and the status is 503 |
 
-The answers are for the newest window. Every answer names the model versions behind it. A request holds the rows of all three PLCs for each window, as ingestion stores them in `window_features`:
+The answers are for the newest window. Every answer names the model versions behind it. A score at its threshold or above is an alarm. A request holds the rows of all three PLCs for each window, as ingestion stores them in `window_features`:
 
 ```json
 {"feature_version": 1, "from_run_start": false,

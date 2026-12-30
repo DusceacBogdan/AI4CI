@@ -8,6 +8,7 @@ import subprocess
 import sys
 import uuid
 from pathlib import Path
+from threading import Event, Thread
 
 import joblib
 import mlflow
@@ -18,15 +19,17 @@ import pytest
 from fastapi.testclient import TestClient
 from mlflow import MlflowClient
 from mlflow.exceptions import MlflowException
+from mlflow.store.artifact.artifact_repository_registry import get_artifact_repository
 
 import models.__main__ as command
 import training.registry as commands
 from common.schemas import AttackType
 from evaluation.model_server import body, compare
 from features.windows import FEATURE_VERSION
-from models import m1, m2, m3, registry
+from models import EMPTY, m1, m2, m3, registry
 from models.registry import NAMES, Champions, aliases, champions
-from models.server import EMPTY, create_app
+from models import server as serving
+from models.server import create_app
 from tests.test_attacks import skip_or_fail
 from tests.test_m2 import few_trees, snapshots, splits  # noqa: F401  (fixtures)
 from training import m1 as m1_train
@@ -63,7 +66,7 @@ def client(tmp_path, monkeypatch) -> MlflowClient:
     mlflow.set_tracking_uri(None)
 
 
-def log(name: str, artifact, folder: Path, experiment="models", **metrics) -> str:
+def log(name: str, artifact, folder: Path, experiment="models", seeds=(21, 22), **metrics) -> str:
     """The id of a finished training run with this model file."""
     path = folder / f"{name}.joblib"
     if isinstance(artifact, bytes):
@@ -72,19 +75,20 @@ def log(name: str, artifact, folder: Path, experiment="models", **metrics) -> st
         joblib.dump(artifact, path)
     mlflow.set_experiment(experiment)
     with mlflow.start_run() as run:
+        mlflow.log_param("validation_seeds", str(seeds))
         mlflow.log_metrics({**GOOD, **metrics})
         mlflow.log_artifact(str(path), "model")
     return run.info.run_id
 
 
-def crown(client, name: str, run_id: str) -> None:
+def crown(client, name: str, run_id: str, alias="champion") -> None:
     """Make the run the champion, also if register() would refuse it."""
     try:
         client.create_registered_model(name)
     except MlflowException:
         pass
     version = client.create_model_version(name, f"runs:/{run_id}/model", run_id, await_creation_for=0).version
-    client.set_registered_model_alias(name, "champion", version)
+    client.set_registered_model_alias(name, alias, version)
 
 
 @pytest.fixture
@@ -259,6 +263,45 @@ def test_a_reload_serves_the_new_champions_and_never_mixes(server, client, small
     assert after["thresholds"]["m1"] is None
 
 
+def test_a_classification_never_mixes_m2_and_m3(server, client, small, splits, tmp_path, monkeypatch):  # noqa: F811
+    windows = windows_of(first_run(splits["train"]))[:41]
+    before = ask(server, "classify", windows).json()
+    crown(client, "m2", log("m2", m2_train.fit(splits, 1) | {"thresholds": small["m2"]["thresholds"]}, tmp_path))
+    crown(client, "m3", log("m3", {**small["m3"], "temperature": 4.0}, tmp_path))
+    score = m2.score
+
+    def reload_first(*args):
+        monkeypatch.setattr(m2, "score", score)
+        assert server.post("/reload").json() == {"model_versions": {"m1": 1, "m2": 2, "m3": 2}}
+        return score(*args)
+
+    monkeypatch.setattr(m2, "score", reload_first)
+    assert ask(server, "classify", windows).json() == before
+    after = ask(server, "classify", windows).json()
+    assert after["model_versions"] == {"m2": 2, "m3": 2} and after["probabilities"] != before["probabilities"]
+
+
+def test_a_slow_reload_does_not_bring_older_models_back(server, small, monkeypatch):
+    begun, other_done, calls = Event(), Event(), []
+
+    def load(_):
+        calls.append(None)
+        if len(calls) == 1:  # it has read version 7, and takes longer than the reload after it
+            begun.set()
+            other_done.wait(0.5)
+            return Champions(dict.fromkeys(NAMES, 7), small)
+        return Champions(dict.fromkeys(NAMES, 8), small)
+
+    monkeypatch.setattr(serving, "champions", load)
+    slow = Thread(target=server.post, args=("/reload",))
+    slow.start()
+    begun.wait(5)
+    server.post("/reload")
+    other_done.set()
+    slow.join()
+    assert server.get("/models").json() == {"model_versions": dict.fromkeys(NAMES, 8)}
+
+
 def break_the_champion(how: str, client, small, folder: Path, monkeypatch) -> str:
     """Make loading fail for the last model, and for "one model" for the first. Returns a part of the message."""
     if how == "feature version":
@@ -267,6 +310,9 @@ def break_the_champion(how: str, client, small, folder: Path, monkeypatch) -> st
     if how == "damaged file":
         crown(client, "m3", log("m3", b"not a model", folder))
         return "m3: m3.joblib cannot be read as a model"
+    if how == "no score":
+        crown(client, "m3", log("m3", {"feature_version": FEATURE_VERSION}, folder))
+        return "gives no score (KeyError)"
     if how == "no champion":
         client.delete_registered_model_alias("m3", "champion")
         return "m3 has no champion"
@@ -278,7 +324,7 @@ def break_the_champion(how: str, client, small, folder: Path, monkeypatch) -> st
     return "MLflow does not answer"
 
 
-FAULTS = ("feature version", "damaged file", "no champion", "mlflow down")
+FAULTS = ("feature version", "damaged file", "no score", "no champion", "mlflow down")
 
 
 @pytest.mark.parametrize("how", FAULTS)
@@ -317,13 +363,13 @@ BETTER = {  # name -> changes of GOOD that beat it, and changes that do not
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_only_a_better_model_becomes_the_challenger(client, tmp_path, name):
-    model = {"feature_version": FEATURE_VERSION}
+def test_only_a_better_model_becomes_the_challenger(client, small, tmp_path, name):
+    model = small[name]
     first = log(name, model, tmp_path)
     for _ in range(2):  # the second call changes nothing
         assert "version 1 is the challenger" in commands.register(client, name, first)
         assert aliases(client, name) == {"challenger": 1}
-    commands.promote(client, name, "first")
+    commands.promote(client, [name], "first")
     assert aliases(client, name) == {"champion": 1}
     assert client.get_model_version(name, "1").tags == {commands.TAG: "first"}
     assert "champion already" in commands.register(client, name, first)
@@ -335,14 +381,16 @@ def test_only_a_better_model_becomes_the_challenger(client, tmp_path, name):
     for version, changes in enumerate(better, 2):
         assert "is the challenger" in commands.register(client, name, log(name, model, tmp_path, **changes))
         assert aliases(client, name) == {"champion": 1, "challenger": version}
-    commands.promote(client, name, "second")
+    commands.promote(client, [name], "second")
     assert aliases(client, name) == {"champion": len(better) + 1}
     with pytest.raises(ValueError, match="no challenger"):
-        commands.promote(client, name, "third")
+        commands.promote(client, [name], "third")
+    with pytest.raises(ValueError, match="same validation runs"):
+        commands.register(client, name, log(name, model, tmp_path, seeds=(23,), **better[-1]))
 
 
-def test_an_interrupted_registration_can_be_repeated(client, tmp_path, monkeypatch):
-    run_id = log("m1", {"feature_version": FEATURE_VERSION}, tmp_path)
+def test_an_interrupted_registration_can_be_repeated(client, small, tmp_path, monkeypatch):
+    run_id = log("m1", small["m1"], tmp_path)
     for step in ("create_model_version", "set_registered_model_alias"):
         with monkeypatch.context() as patch:
             patch.setattr(client, step, lambda *_, **__: 1 / 0)
@@ -352,12 +400,21 @@ def test_an_interrupted_registration_can_be_repeated(client, tmp_path, monkeypat
     assert aliases(client, "m1") == {"challenger": 1} and len(client.search_model_versions("name='m1'")) == 1
 
 
-def test_what_the_server_would_refuse_is_not_registered(client, tmp_path):
-    good = {"feature_version": FEATURE_VERSION}
-    with pytest.raises(ValueError, match="needs feature version"):
-        commands.register(client, "m1", log("m1", {"feature_version": FEATURE_VERSION + 1}, tmp_path))
-    with pytest.raises((MlflowException, OSError)):
-        commands.register(client, "m1", log("m2", good, tmp_path))  # the run of another model
+def test_what_the_server_would_refuse_is_not_registered(client, small, tmp_path):
+    good = small["m1"]
+    for name, parts in (("m1", ("model", "features", "threshold")),
+                        ("m2", ("models", "inputs", "as_change", "gap_weights", "thresholds")),
+                        ("m3", ("model", "classes", "features", "m2_scales", "operator_ranges"))):
+        for part in parts:
+            broken = {key: value for key, value in small[name].items() if key != part}
+            with pytest.raises(ValueError, match=f"{name}: the model of run .* gives no score"):
+                commands.register(client, name, log(name, broken, tmp_path))
+    for wrong, message in (({"feature_version": FEATURE_VERSION + 1}, "needs feature version"),
+                           ({"sklearn_version": "0.1"}, "needs scikit-learn 0.1")):
+        with pytest.raises(ValueError, match=message):
+            commands.register(client, "m1", log("m1", {**good, **wrong}, tmp_path))
+    with pytest.raises(ValueError, match="m1: run .* has no file model/m1.joblib"):
+        commands.register(client, "m1", log("m2", small["m2"], tmp_path))  # the run of another model
     unfinished = log("m1", good, tmp_path)
     client.set_terminated(unfinished, "FAILED")
     with pytest.raises(ValueError, match="not finished"):
@@ -367,11 +424,23 @@ def test_what_the_server_would_refuse_is_not_registered(client, tmp_path):
     assert aliases(client, "m1") == {} and not client.search_model_versions("name='m1'")
 
 
-def test_the_commands(client, tmp_path, monkeypatch, capsys):
+def test_a_promotion_moves_all_models_or_none(client, small, tmp_path):
+    for name in ("m2", "m3"):
+        commands.register(client, name, log(name, small[name], tmp_path))
+    with pytest.raises(ValueError, match="m1 has no challenger"):
+        commands.promote(client, ["m2", "m1"], "x")
+    crown(client, "m1", log("m1", b"not a model", tmp_path), "challenger")
+    with pytest.raises(ValueError, match="m1.joblib cannot be read"):
+        commands.promote(client, ["m2", "m1"], "x")
+    assert [aliases(client, name) for name in NAMES] == [{"challenger": 1}] * 3
+    assert commands.promote(client, ["m2", "m3"], "x") == {"m2": 1, "m3": 1}
+
+
+def test_the_commands(client, small, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(commands, "RESULTS", tmp_path / "results")
     for name in NAMES:
         (tmp_path / "results" / name).mkdir(parents=True)
-        run_id = log(name, {"feature_version": FEATURE_VERSION}, tmp_path)
+        run_id = log(name, small[name], tmp_path)
         (tmp_path / "results" / name / "summary.json").write_text(json.dumps({"mlflow_run_id": run_id}))
     commands.main(["register"])
     commands.main(["promote", "m1", "m3", "--reason", "checked"])
@@ -383,7 +452,8 @@ def test_the_commands(client, tmp_path, monkeypatch, capsys):
             commands.main(argv)
         err = capsys.readouterr().err
         assert exit_info.value.code == 2 and err.startswith("error: ") and err.count("\n") == 1
-    for argv in (["promote", "m1"], ["promote", "--reason", "x"], ["register", "m4"]):  # no reason, no model, unknown
+    for argv in (["promote", "m1"], ["promote", "--reason", "x"], ["register", "m4"],
+                 ["promote", "m2", "--reason", " "]):
         with pytest.raises(SystemExit) as exit_info:
             commands.main(argv)
         assert exit_info.value.code == 2
@@ -411,10 +481,12 @@ def test_the_real_mlflow(small, splits, tmp_path, monkeypatch):  # noqa: F811
             for _ in range(2):
                 commands.register(client, name, run_id)
             assert aliases(client, name) == {"challenger": 1}
-            commands.promote(client, name, "a test")
+            commands.promote(client, [name], "a test")
             assert aliases(client, name) == {"champion": 1}
             assert client.get_model_version(mark + name, "1").tags == {commands.TAG: "a test"}
             assert "not registered" in commands.register(client, name, log(name, small[name], tmp_path, mark))
+        with pytest.raises(ValueError, match="has no file"):
+            commands.register(client, "m1", run_id)
         server = TestClient(create_app(client))
         assert server.post("/reload").json() == {"model_versions": dict.fromkeys(NAMES, 1)}
         windows = windows_of(first_run(splits["train"]))[:41]
@@ -424,7 +496,10 @@ def test_the_real_mlflow(small, splits, tmp_path, monkeypatch):  # noqa: F811
             if client.search_model_versions(f"name='{mark + name}'"):
                 client.delete_registered_model(mark + name)
         if experiment := client.get_experiment_by_name(mark):
-            client.delete_experiment(experiment.experiment_id)
+            for run in client.search_runs([experiment.experiment_id]):
+                get_artifact_repository(run.info.artifact_uri).delete_artifacts()
+                assert client.list_artifacts(run.info.run_id) == []
+            client.delete_experiment(experiment.experiment_id)  # its empty entry stays in the trash of MLflow
         mlflow.set_tracking_uri(None)
 
 

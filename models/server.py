@@ -18,18 +18,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, FiniteFloat
 
-from common.reference import Reference
-from features.windows import EPOCH, FEATURE_VERSION, WINDOW, FeatureBuilder
-from models import m1, m2, m3
+from features.windows import FEATURE_VERSION, WINDOW
+from models import EMPTY, SCHEMA, m1, m2, m3
 from models.m2 import PLCS, SENSOR_COLUMNS
 from models.registry import champions, explain
 
-# PLC -> the features of a window without any event. Those that are None here can be missing.
-EMPTY = {row.plc_id: row.features for row in FeatureBuilder(Reference(assets=[])).window(EPOCH, ())}
-SCHEMA = pa.schema([
-    ("run_id", pa.string()), ("window_start", pa.timestamp("us", tz="UTC")), ("plc_id", pa.string()),
-    *((name, pa.float64()) for name in dict.fromkeys(name for features in EMPTY.values() for name in features)),
-])
 M2_NEEDED = m2.AVERAGED + 1  # windows: a residual also needs the window before
 
 
@@ -101,7 +94,7 @@ def create_app(client) -> FastAPI:
 
     @app.post("/score")
     def score(body: Rows) -> dict:
-        """M1 and M2, for every window. Needs the last 5 windows."""
+        """M1 and M2, for every window. Needs the last 5 windows. A score at its threshold or above is an alarm."""
         versions, artifacts = serving  # read once: a reload can replace it at any moment
         table = accept(body, M2_NEEDED)
         residuals = m2.score(artifacts["m2"], table)[-len(PLCS):]

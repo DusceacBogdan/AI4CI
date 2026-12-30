@@ -12,7 +12,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
-from models import load
+import numpy as np
+import pyarrow as pa
+
+from features.windows import EPOCH
+from models import EMPTY, SCHEMA, load, m1, m2, m3
 
 NAMES = ("m1", "m2", "m3")
 CHAMPION, CHALLENGER = "champion", "challenger"
@@ -73,14 +77,35 @@ def run_of(client, name: str, version: int) -> str:
     return client.get_model_version(PREFIX + name, str(version)).run_id
 
 
+def try_out(name: str, artifact: dict) -> None:
+    """Use everything that the server needs of a model, on one empty window. Raises any error if a part is missing."""
+    rows = pa.Table.from_pylist([{"run_id": "", "window_start": EPOCH, "plc_id": plc, **features}
+                                 for plc, features in EMPTY.items()], SCHEMA)
+    if name == "m1":
+        m1.score(artifact, rows) >= artifact["threshold"]
+    elif name == "m2":
+        m2.predict(artifact, *(np.ones((1, len(columns))) for columns in (m2.STATE, m2.SETTINGS, m2.SETTINGS)))
+        m2.flag(m2.score(artifact, rows), artifact["thresholds"])
+    else:
+        m3.predict(artifact, rows, np.full((len(EMPTY), len(m2.SENSORS)), np.nan))
+
+
 def fetch(client, name: str, run_id: str) -> dict:
     """The model that this run logged. Raises ValueError if this code cannot use it."""
+    file = f"model/{name}.joblib"
+    if file not in [found.path for found in client.list_artifacts(run_id, "model")]:
+        raise ValueError(f"{name}: run {run_id} has no file {file}")
     with tempfile.TemporaryDirectory() as folder:
-        path = client.download_artifacts(run_id, f"model/{name}.joblib", folder)
+        path = Path(client.download_artifacts(run_id, file, folder))
         try:
-            return load(Path(path))
+            artifact = load(path)
         except ValueError as exc:
             raise ValueError(f"{name}: {exc}") from exc
+    try:
+        try_out(name, artifact)
+    except Exception as exc:  # whatever is wrong with it, it must not replace a model that works
+        raise ValueError(f"{name}: the model of run {run_id} gives no score ({type(exc).__name__})") from exc
+    return artifact
 
 
 class Champions(NamedTuple):
