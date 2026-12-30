@@ -1,21 +1,21 @@
 {
-  "git_commit": "b930cae6001ddc8f6743fa0cb6949556eabc3756",
-  "git_dirty": true,
+  "git_commit": "9dc36ae5d480a9e7d78320cdff28ce9808687fe9",
+  "git_dirty": false,
   "model_versions": {
     "m1": 1,
     "m2": 1
   },
   "runs": [
     {
-      "run_id": "live1-reconnaissance",
+      "run_id": "live-reconnaissance-seed-42",
       "attacks": [
         "reconnaissance"
       ],
       "windows": 360,
       "windows_without_models": 0,
-      "alerts": 6,
-      "incidents": 3,
-      "false_incidents": 2,
+      "alerts": 8,
+      "incidents": 5,
+      "false_incidents": 4,
       "differences": [],
       "online_vs_offline_features": {
         "rows_compared": 1080,
@@ -28,15 +28,15 @@
       }
     },
     {
-      "run_id": "live1-malicious_setpoint",
+      "run_id": "live-malicious_setpoint-seed-43",
       "attacks": [
         "malicious_setpoint"
       ],
       "windows": 360,
       "windows_without_models": 0,
-      "alerts": 52,
-      "incidents": 3,
-      "false_incidents": 2,
+      "alerts": 37,
+      "incidents": 2,
+      "false_incidents": 1,
       "differences": [],
       "online_vs_offline_features": {
         "rows_compared": 1080,
@@ -49,13 +49,13 @@
       }
     },
     {
-      "run_id": "live1-sensor_spoofing",
+      "run_id": "live-sensor_spoofing-seed-44",
       "attacks": [
         "sensor_spoofing"
       ],
       "windows": 360,
       "windows_without_models": 0,
-      "alerts": 31,
+      "alerts": 45,
       "incidents": 3,
       "false_incidents": 2,
       "differences": [],
@@ -70,15 +70,15 @@
       }
     },
     {
-      "run_id": "live1-command_flood",
+      "run_id": "live-command_flood-seed-45",
       "attacks": [
         "command_flood"
       ],
       "windows": 360,
       "windows_without_models": 0,
-      "alerts": 6,
-      "incidents": 3,
-      "false_incidents": 2,
+      "alerts": 3,
+      "incidents": 2,
+      "false_incidents": 1,
       "differences": [],
       "online_vs_offline_features": {
         "rows_compared": 1080,
@@ -91,13 +91,13 @@
       }
     },
     {
-      "run_id": "live1-normal",
+      "run_id": "live-normal-seed-46",
       "attacks": [],
       "windows": 360,
       "windows_without_models": 0,
-      "alerts": 2,
-      "incidents": 2,
-      "false_incidents": 2,
+      "alerts": 1,
+      "incidents": 1,
+      "false_incidents": 1,
       "differences": [],
       "online_vs_offline_features": {
         "rows_compared": 1080,
@@ -115,31 +115,31 @@
       "attacks": 4,
       "detected": 4,
       "event_recall": 1.0,
-      "alarms": 14,
-      "false_alarms": 10,
-      "alarm_precision": 0.2857142857142857,
-      "false_alarms_per_day": 16.0,
-      "flagged_share_of_attack_free_rows": 0.0019011406844106464,
+      "alarms": 13,
+      "false_alarms": 9,
+      "alarm_precision": 0.3076923076923077,
+      "false_alarms_per_day": 14.4,
+      "flagged_share_of_attack_free_rows": 0.0018953752843062926,
       "per_type": {
         "command_flood": {
           "attacks": 1,
           "detected": 1,
-          "median_time_to_detect_s": 17.654
+          "median_time_to_detect_s": 12.038
         },
         "malicious_setpoint": {
           "attacks": 1,
           "detected": 1,
-          "median_time_to_detect_s": 9.968
+          "median_time_to_detect_s": 0.815
         },
         "reconnaissance": {
           "attacks": 1,
           "detected": 1,
-          "median_time_to_detect_s": 17.654
+          "median_time_to_detect_s": 17.02
         },
         "sensor_spoofing": {
           "attacks": 1,
           "detected": 1,
-          "median_time_to_detect_s": 90.435
+          "median_time_to_detect_s": 81.223
         }
       }
     },
@@ -156,17 +156,17 @@
         "command_flood": {
           "attacks": 1,
           "detected": 1,
-          "median_time_to_detect_s": 17.654
+          "median_time_to_detect_s": 12.038
         },
         "malicious_setpoint": {
           "attacks": 1,
           "detected": 1,
-          "median_time_to_detect_s": 9.968
+          "median_time_to_detect_s": 0.815
         },
         "reconnaissance": {
           "attacks": 1,
           "detected": 1,
-          "median_time_to_detect_s": 17.654
+          "median_time_to_detect_s": 17.02
         },
         "sensor_spoofing": {
           "attacks": 1,
@@ -177,8 +177,8 @@
     }
   },
   "latency_ms": {
-    "median": 16.7716865,
-    "p99": 24.42553924,
-    "max": 44.0655
+    "median": 16.426811999999998,
+    "p99": 20.654894220000003,
+    "max": 25.124958
   }
 }

@@ -57,6 +57,7 @@ Windows without models are not scored again later. An attack that only M1 can se
 - If both streams fall silent, no window closes, and no alert can come. The trigger cannot tell this from the end of a run. An incident that is open at that moment stays open.
 - Ingestion does not know about safe mode yet. After safe mode starts, the recorded setpoints are wrong until the next write. So `setpoint_range` can go on after an attack, and `m2` can fire. The decision layer has to record its actions first.
 - A lost setpoint write looks like spoofing. It gives one false incident of up to 3.3 hours, and an attack in that time joins it.
+- Many false incidents fall in the first hour of a run: 8 of 15 on `validation`, 23 of 69 on `trial`. Every pair of source and register is new then, and M1 reacts to new pairs.
 - The time limit of 1 s counts for each read. A server that sends an answer in single bytes can hold a window longer.
 - A server that accepts requests but does not answer costs 1 s per window. In runs faster than 30x, the trigger then falls behind and catches up later.
 

@@ -2,7 +2,7 @@
 
 5 runs went through the whole live path: simulator, Redis, ingestion, `window_features`, trigger with the model server, `alerts` and `incidents`. Lost events and arrival jitter have their default values. **The stored alerts and incidents equal those of the offline calculation in every run.**
 
-Written by `python -m evaluation.trigger runs` at commit `b930cae` with uncommitted changes. All numbers are in [summary.json](summary.json).
+Written by `python -m evaluation.trigger runs` at commit `9dc36ae`. All numbers are in [summary.json](summary.json).
 
 The offline side starts from the stored raw events: it computes the features of the whole run again, the two rules with the code of the [baselines](../../baselines/README.md), and the scores with direct calls of the model code. Two scores within 1e-09 count as equal.
 
@@ -10,13 +10,13 @@ The offline side starts from the stored raw events: it computes the features of 
 
 | Run | Attack | Windows | Without models | Alerts | Incidents | False incidents | Differences |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `live1-reconnaissance` | reconnaissance | 360 | 0 | 6 | 3 | 2 | 0 |
-| `live1-malicious_setpoint` | malicious setpoint | 360 | 0 | 52 | 3 | 2 | 0 |
-| `live1-sensor_spoofing` | sensor spoofing | 360 | 0 | 31 | 3 | 2 | 0 |
-| `live1-command_flood` | command flood | 360 | 0 | 6 | 3 | 2 | 0 |
-| `live1-normal` | none | 360 | 0 | 2 | 2 | 2 | 0 |
+| `live-reconnaissance-seed-42` | reconnaissance | 360 | 0 | 8 | 5 | 4 | 0 |
+| `live-malicious_setpoint-seed-43` | malicious setpoint | 360 | 0 | 37 | 2 | 1 | 0 |
+| `live-sensor_spoofing-seed-44` | sensor spoofing | 360 | 0 | 45 | 3 | 2 | 0 |
+| `live-command_flood-seed-45` | command flood | 360 | 0 | 3 | 2 | 1 | 0 |
+| `live-normal-seed-46` | none | 360 | 0 | 1 | 1 | 1 | 0 |
 
-An incident is false if none of its alerts lies in an attack. "Without models" counts the windows for which the model server gave no answer. The runs hold 1110 windows with the intake pump on and 690 with the pump off.
+An incident is false if none of its alerts lies in an attack. "Without models" counts the windows for which the model server gave no answer. Offline, the models always answer and an unknown residual counts as quiet, so silence online shows up here as a difference. The runs hold 1171 windows with the intake pump on and 629 with the pump off.
 
 ## Attacks
 
@@ -24,18 +24,20 @@ The time runs from the start of the attack to the end of the first window with a
 
 | Attack | PLC | Length | Time to detect | Inputs that fired |
 | --- | --- | --- | --- | --- |
-| reconnaissance | PLC-3 | 1.5 min | 18 s | `m1`, `unknown_source` |
-| malicious setpoint | PLC-2 | 24.7 min | 10 s | `m2`, `setpoint_range` |
-| sensor spoofing | PLC-2 | 19.8 min | 90 s | `m2` |
-| command flood | PLC-3 | 1.5 min | 18 s | `m1`, `unknown_source` |
+| reconnaissance | PLC-3 | 1.5 min | 17 s | `m1`, `unknown_source` |
+| malicious setpoint | PLC-2 | 17.5 min | 1 s | `m2`, `setpoint_range` |
+| sensor spoofing | PLC-2 | 20.0 min | 81 s | `m2` |
+| command flood | PLC-3 | 0.5 min | 12 s | `m1`, `unknown_source` |
 
 ## All runs together
 
 | Detector | Command flood | Malicious setpoint | Reconnaissance | Sensor spoofing | Event recall | Alarm precision | False alarms per day | Attack-free rows flagged |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Trigger, as stored | 1/1 (18 s) | 1/1 (10 s) | 1/1 (18 s) | 1/1 (90 s) | 1.00 | 0.29 | 16.0 | 0.19% |
-| Static rules alone | 1/1 (18 s) | 1/1 (10 s) | 1/1 (18 s) | 0/1 | 0.75 | 1.00 | 0.0 | 0.00% |
+| Trigger, as stored | 1/1 (12 s) | 1/1 (1 s) | 1/1 (17 s) | 1/1 (81 s) | 1.00 | 0.31 | 14.4 | 0.19% |
+| Static rules alone | 1/1 (12 s) | 1/1 (1 s) | 1/1 (17 s) | 0/1 | 0.75 | 1.00 | 0.0 | 0.00% |
+
+These runs are short, so their false alarms per day say little. The [rates on whole days](../README.md) count.
 
 ## Time per window
 
-From reading a window to the last statement before the commit, over 1800 windows: median **16.8 ms**, 99% below 24.4 ms, longest **44.1 ms**. The plan allows 100 ms.
+From the question for new windows to the last statement before the commit, over 1800 windows: median **16.4 ms**, 99% below 20.7 ms, longest **25.1 ms**. The plan allows 100 ms.
